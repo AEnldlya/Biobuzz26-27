@@ -1,5 +1,19 @@
 # Robot Configuration
 
+## Saved servo-to-turret calibration
+
+- User-provided ratio, saved November 19, 2026: **0.868965537**.
+- Confirmed interpretation: one servo revolution produces **0.868965537 turret revolutions**.
+- Applied in `ServoTurretAim` for **Biobuzz Motor Control** and **TeleOp Scrimage**.
+- `turretServo` and `turretServo2` are Axon MAX/MINI MK2 positional servos, configured for full 360-degree travel with 500–2500 microsecond PWM. Program both servos for that full range.
+- Both servo positions **0.5** point the shooter straight forward. User correction: clockwise turret rotation increases BOTH `turretServo` and `turretServo2`; they receive identical position commands and SDK directions remain FORWARD on both.
+- Full turret travel is approximately **-156.414 to +156.414 degrees** from robot forward. Targets beyond travel are reported as limited; rotate the chassis to reach them.
+- INIT centers the turret; after START it tracks the nearest red cell from the same Pinpoint pose as the distance display. Gamepad 1 Back pauses/resumes and holds the last commanded position when paused or localization is invalid.
+- Starting field pose remains **(57, 9) inches, 180 degrees**. Current approximate red audience target (59.25, 57) requires about **90.895 degrees clockwise**, not a hard-coded 90-degree offset.
+- Measured turret pivot is **(7, 6) inches** from the rear-left origin, **1.5 inches behind** the robot tracking center (7, 7.5). Both aim and nearest-cell distance use this pivot, rotated by robot heading. Starting pivot-to-goal distance is approximately **48.006 inches**. Servo telemetry is commanded position, not measured turret angle.
+- Shooter-induced Pinpoint drift must be resolved for accurate aiming. There is no automatic position freeze based on shooter state.
+- **Gamepad 1 Start/Menu** in Motor Control and Scrimage resets Pinpoint to **X=57 inches, Y=9 inches, heading=180 degrees**. Park at that physical pose and stop before pressing. One reset is requested per press, in INIT or while running. This sets position/heading without IMU recalibration; aiming and shot-distance updates wait for the next valid sensor sample. The screen counts reset requests and reports localization status.
+
 This file records the Robot Controller hardware names expected by the active `states` OpModes after the archive, auto-speed, and turret updates.
 
 ## Active OpModes
@@ -30,15 +44,18 @@ Configure these names in the Robot Controller configuration:
 | `shooterMotor2` | DC motor with encoder capability (`DcMotorEx`) | Shooter output and RPM feedback |
 | `turretMotor` | DC motor with encoder capability (`DcMotorEx`) | Turret rotation |
 | `turretEncoder` | Analog input | Turret absolute angle feedback |
-| `rotateServo` | Servo | TeleOp mechanism |
+| `turretServo` | Axon MK2 positional servo | Clockwise-increasing turret actuator in Motor Control / Scrimage |
+| `turretServo2` | Axon MK2 positional servo | Clockwise-increasing turret actuator in Motor Control / Scrimage |
+| `rotateServo1` | Servo | First transfer rotation servo in TeleOp Scrimage |
+| `rotateServo2` | Axon servo | Second transfer rotation servo in TeleOp Scrimage and motor test |
 | `blockServo` | Servo | Blocker / claw subsystem |
 | `aimServo` | Servo | Shooter aim |
 | `pinpoint` | GoBilda Pinpoint | Odometry / heading |
 | `limelight` | Limelight 3A | AprilTag targeting and far-zone ball lane selection |
 
-## Turret Notes
+## Legacy motor-driven turret notes (other OpModes)
 
-- The turret actuator is now `turretMotor`, not `turretServo`.
+- Other motor-driven turret OpModes use `turretMotor`; Motor Control and Scrimage use the two servos described above.
 - Turret angle comes from the dedicated analog input named `turretEncoder`.
 - The active turret code enforces a software hard limit from `-150` to `+150` degrees relative to the turret's starting position.
 - `turretMotor` is set to `RUN_WITHOUT_ENCODER` with `BRAKE` zero-power behavior.
@@ -46,7 +63,18 @@ Configure these names in the Robot Controller configuration:
 - If the turret motor moves the wrong direction, reverse `turretMotor` in the Robot Controller configuration before tuning PID constants.
 - Current turret gear ratio passed by active states: `2.59375`.
 
-## Shooter Notes
+## TeleOp Scrimage temporary shot regression
+
+- Used only by `TeleOpScrimage`, via `TeleOpShotRegression`. Motor Control stays manual; autonomous shot tables are unchanged.
+- Calibration: **35 inches = 3090 RPM, aimServo 0.07**; **48 inches = 3160 RPM, aimServo 0.16**.
+- `RPM = 3090 + (distanceIn - 35) * 70 / 13 + RPM_INTERCEPT_OFFSET`. The current source setting for `RPM_INTERCEPT_OFFSET` is **0 RPM**; selected speeds are **3090 RPM at 35 inches** and **3160 RPM at 48 inches**, before driver trim. Original measurements and slope are retained.
+- `aimServo = 0.07 + (distanceIn - 35) * 0.09 / 13`.
+- Distance is horizontal turret-pivot-to-nearest-red-cell range, shared with turret aiming. The line extrapolates outside 35–48 inches; telemetry labels these estimates. Outputs are bounded to 0–6000 RPM and servo positions 0–1.
+- Both shooter motors share the fitted RPM, corrected independently by their existing encoder-feedback controllers. Y still toggles the shooter, and A still feeds immediately. D-pad right/left adds/subtracts 60 RPM of trim on top of the fit.
+- Shooter recovery power can reach **100%** when below target; it is no longer capped at target RPM / 6000. Each motor exits boost at target speed and coasts when more than 100 RPM above target. The calibrated RPM targets and encoder-fault shutdown remain in effect.
+- INIT starts at the 48-inch wall preset until a valid Pinpoint distance arrives. On localization dropout, the last shot settings are held and labeled as held; the code does not present them as a live distance measurement.
+
+## Legacy shooter notes (other OpModes)
 
 - Both shooter motors are still powered together.
 - Distance-based shooter targets use the old regression: `RPM = distance * 0.010472 + 3561.36`.

@@ -22,7 +22,7 @@ import org.firstinspires.ftc.teamcode.FieldLocalizer;
 /**
  * Pedro Pathing 3.0 robot config.
  *
- * Drivetrain and Pinpoint values are carried over exactly from the tuned 2.0.4 constants.
+ * Drivetrain values are carried over from 2.0.4; Pinpoint offsets use measured pod positions.
  * Foresight is new in 3.0 and has no direct 2.0 equivalent, so its values below are seeded
  * from the old tuning (max velocities, zero-power deceleration, translational/heading P) and
  * MUST be re-tuned with AutoTune: with the robot on, open http://192.168.43.1:10158 and run
@@ -40,14 +40,16 @@ public class Constants {
         c.backRightDirection.set(DcMotorSimple.Direction.REVERSE);
     });
 
-    // 2.0.4 forwardPodY -> xPodOffset, strafePodX -> yPodOffset (both pass straight to
-    // GoBildaPinpointDriver.setOffsets(x, y) in their versions)
+    // Top view: robot is 14 in wide by 15 in long; rear-left origin, +Y toward front.
+    // Center (7, 7.5); forward pod (5.5, 2); strafe pod (8.5, 2), all inches.
+    // Pinpoint needs forward pod's sideways offset (left positive), and strafe pod's
+    // longitudinal offset (forward positive), relative to the robot center.
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        c.xPodOffset.set(8.6);
-        c.yPodOffset.set(3.86);
-        c.offsetUnits.set(DistanceUnit.CM);
+        c.xPodOffset.set(1.5);
+        c.yPodOffset.set(-5.5);
+        c.offsetUnits.set(DistanceUnit.INCH);
         c.globalDistanceUnit.set(DistanceUnit.INCH);
         // Pinpoint's internal IMU supplies heading; its two pods supply translation. Keep the
         // robot still during INIT calibration. In-match pose resets do not recalibrate the IMU.

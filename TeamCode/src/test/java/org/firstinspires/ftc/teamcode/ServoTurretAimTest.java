@@ -1,0 +1,99 @@
+package org.firstinspires.ftc.teamcode;
+
+import com.pedropathing.math.Pose;
+
+/** Deterministic servo mapping and moving-robot geometry checks; no motors are run. */
+public final class ServoTurretAimTest {
+    private static int checks;
+
+    public static void main(String[] args) {
+        ServoTurretAim aim = new ServoTurretAim();
+        near(aim.servo1Position(), .5, "servo 1 forward neutral");
+        near(aim.servo2Position(), .5, "servo 2 forward neutral");
+        near(ServoTurretAim.MAX_ANGLE_DEG, 156.41379666, "ratio is turret turns per servo turn");
+        check(aim.status() == ServoTurretAim.Status.WAITING_FOR_START, "no auto movement during init");
+
+        // Fixed field goal while the chassis rotates; the turret cancels chassis heading.
+        settle(aim, 0, 0, 0, 0, -48);
+        near(aim.commandDeg(), 90, "clockwise 90 degrees");
+        near(aim.servo1Position(), .5 + 90 / (360 * .868965537), "servo 1 increases clockwise");
+        near(aim.servo2Position(), .5 + 90 / (360 * .868965537), "servo 2 increases clockwise");
+        settle(aim, 0, 0, -90, 0, -48);
+        near(aim.commandDeg(), 0, "clockwise chassis turn brings turret back forward");
+        settle(aim, 0, 0, 0, 0, 48);
+        near(aim.commandDeg(), -90, "counterclockwise aim");
+        check(aim.servo1Position() < .5 && aim.servo2Position() < .5, "both commands decrease counterclockwise");
+        settle(aim, 0, 0, 0, 48, 0);
+        near(aim.commandDeg(), 0, "straight-ahead target");
+        settle(aim, 0, 48, 0, 48, 0);
+        near(aim.commandDeg(), 45, "translation updates bearing");
+
+        Pose goal = Field.cellAimPoint(Alliance.RED, Field.CellSide.AUDIENCE);
+        for (int i = 0; i < 200; i++) aim.update(true, 57, 9, Math.PI, goal.x(), goal.y(), .02);
+        near(ServoTurretAim.pivotX(57, Math.PI), 58.5, "rear pivot moves toward field +X at heading 180");
+        near(ServoTurretAim.pivotY(9, Math.PI), 9, "start pivot Y");
+        near(aim.commandDeg(), 90.89517371021107, "measured pivot requires about 90.895 CW, no extra 90-degree offset");
+        near(RedGoalDistance.distanceFromTurret(new Pose(57, 9, Math.PI), goal), 48.00585901741577, "display uses same pivot as aim");
+        check(aim.servo1Position() > .79 && aim.servo1Position() < .80, "starting servo 1 position");
+        near(aim.servo1Position(), aim.servo2Position(), "paired positions match at starting aim");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 9)) == Field.CellSide.AUDIENCE, "starting nearest goal");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 130)) == Field.CellSide.FAR, "switch to far cell across field");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 72)) == Field.CellSide.AUDIENCE, "deterministic equal-distance tie");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 72, Math.PI / 2)) == Field.CellSide.AUDIENCE, "nearest uses rear pivot when facing north");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 72, -Math.PI / 2)) == Field.CellSide.FAR, "nearest uses rear pivot when facing south");
+
+        double held = aim.commandDeg();
+        check(!aim.update(false, 0, 0, 0, 48, 0, .02), "pause prevents writes");
+        near(aim.commandDeg(), held, "pause holds command");
+        check(aim.status() == ServoTurretAim.Status.PAUSED, "pause reported");
+        check(!aim.update(true, Double.NaN, 0, 0, 48, 0, .02), "unavailable pose prevents writes");
+        near(aim.commandDeg(), held, "invalid pose holds command");
+        check(aim.status() == ServoTurretAim.Status.INVALID_POSE, "invalid pose reported");
+        check(!aim.update(true, 0, 0, Double.POSITIVE_INFINITY, 48, 0, .02), "nonfinite heading rejected");
+        check(!aim.update(true, 1.5, 0, 0, 0, 0, .02), "undefined bearing at pivot rejected");
+        check(!aim.update(true, 0, 0, 0, 48, 0, Double.NaN), "invalid time rejected");
+
+        // Delay and re-enable cannot jump the turret across its whole range.
+        ServoTurretAim rate = new ServoTurretAim();
+        stepFromPivot(rate, 0, 0, 0, 0, -48, .02);
+        near(rate.commandDeg(), 4.8, "240 degrees per second command limit");
+        stepFromPivot(rate, 0, 0, 0, 0, -48, 100);
+        near(rate.commandDeg(), 16.8, "long pause caps command step at 12 degrees");
+        settle(rate, 0, 0, 0, -48, -1);
+        near(rate.commandDeg(), ServoTurretAim.MAX_ANGLE_DEG, "rear goal clamps at clockwise stop");
+        near(rate.servo1Position(), 1, "full servo 1 range");
+        near(rate.servo2Position(), 1, "full servo 2 matching range");
+        check(rate.status() == ServoTurretAim.Status.TRAVEL_LIMIT, "unreachable goal clearly reported");
+        for (int i = 0; i < 100; i++) stepFromPivot(rate, 0, 0, 0, -48, i % 2 == 0 ? .01 : -.01, .02);
+        near(rate.commandDeg(), ServoTurretAim.MAX_ANGLE_DEG, "heading wrap noise does not sweep turret");
+        settle(rate, 0, 0, 0, -48, 48);
+        near(rate.commandDeg(), -135, "target re-enters reachable travel after chassis moves");
+        check(rate.status() == ServoTurretAim.Status.TRACKING, "tracking resumes within limits");
+
+        for (int heading = -720; heading <= 720; heading += 5) {
+            rate.update(true, 0, 0, Math.toRadians(heading), 48, 12, .02);
+            check(rate.servo1Position() >= 0 && rate.servo1Position() <= 1
+                    && rate.servo2Position() >= 0 && rate.servo2Position() <= 1, "commands stay in servo travel");
+            near(rate.servo1Position(), rate.servo2Position(), "same-direction outputs remain synchronized");
+        }
+        System.out.println("ServoTurretAim: " + checks + " checks passed");
+    }
+
+    private static void settle(ServoTurretAim aim, double x, double y, double headingDeg, double gx, double gy) {
+        for (int i = 0; i < 200; i++) stepFromPivot(aim, x, y, headingDeg, gx, gy, .02);
+    }
+    private static void stepFromPivot(ServoTurretAim aim, double px, double py, double headingDeg,
+                                      double gx, double gy, double dt) {
+        double h = Math.toRadians(headingDeg);
+        double x = px - ServoTurretAim.PIVOT_FORWARD_IN * Math.cos(h) + ServoTurretAim.PIVOT_LEFT_IN * Math.sin(h);
+        double y = py - ServoTurretAim.PIVOT_FORWARD_IN * Math.sin(h) - ServoTurretAim.PIVOT_LEFT_IN * Math.cos(h);
+        aim.update(true, x, y, h, gx, gy, dt);
+    }
+    private static void near(double actual, double expected, String name) {
+        check(Double.isFinite(actual) && Math.abs(actual - expected) < 1e-7, name + ": " + actual);
+    }
+    private static void check(boolean pass, String name) {
+        checks++;
+        if (!pass) throw new AssertionError(name);
+    }
+}

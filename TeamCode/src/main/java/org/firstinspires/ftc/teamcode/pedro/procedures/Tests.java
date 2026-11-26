@@ -75,6 +75,10 @@ public class Tests extends Procedure {
         Inputs.Field<Double> distance = inputs.d("Distance").withDefault(48.0);
 
         awaitInputs(inputs);
+        if (!Double.isFinite(distance.get()) || distance.get() <= 0.0) {
+            abort("Distance must be a finite positive number of inches.");
+            return;
+        }
 
         switch (selectedTest.get()) {
             case HOLD:
@@ -165,7 +169,6 @@ class TestsLine extends TuningOpMode<Boolean> {
         Follower follower = followerFunction.apply(hardwareMap);
         follower.setPose(Pose.zero());
 
-        double distance = 48;
         boolean forward = true;
 
         Path path1 = line(Pose.zero(), new Pose(distance,0, 0)).constant(0);
@@ -204,7 +207,6 @@ class TestsCurve extends TuningOpMode<Boolean> {
         Follower follower = followerFunction.apply(hardwareMap);
         follower.setPose(Pose.zero());
 
-        double distance = 48;
         boolean forward = true;
 
         Path path1 = curve(Pose.zero(), new Pose(distance + 0,0), new Pose(distance,distance)).tangent();
@@ -243,7 +245,6 @@ class TestsInterpolation extends TuningOpMode<Boolean> {
         Follower follower = followerFunction.apply(hardwareMap);
         follower.setPose(Pose.zero());
 
-        double distance = 48;
         boolean forward = true;
 
         Path path1 = curve(Pose.zero(), new Pose(distance + 0,0), new Pose(distance,distance)).heading((curve, t) -> Math.PI);

@@ -1,0 +1,69 @@
+package org.firstinspires.ftc.teamcode;
+
+import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.PwmControl;
+import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+
+/** Synchronized Axon MK2 position servos moving together; no external turret-angle feedback. */
+public final class ServoTurret {
+    private final ServoImplEx servo1;
+    private final ServoImplEx servo2;
+    private final ServoTurretAim aim = new ServoTurretAim();
+    private boolean enabled = true;
+    private long lastNs;
+    private double lastPosition = ServoTurretAim.NEUTRAL;
+
+    public ServoTurret(HardwareMap hardwareMap) {
+        servo1 = hardwareMap.get(ServoImplEx.class, "turretServo");
+        servo2 = hardwareMap.get(ServoImplEx.class, "turretServo2");
+        configure(servo1);
+        configure(servo2);
+        // User calibration: both at 0.5 point the shooter along the robot's front.
+        servo1.setPosition(ServoTurretAim.NEUTRAL);
+        servo2.setPosition(ServoTurretAim.NEUTRAL);
+        lastNs = System.nanoTime();
+    }
+
+    private static void configure(ServoImplEx servo) {
+        // Axon MK2 specifies 500-2500 us for full 360-degree travel.
+        // User correction: both servos increase clockwise and use identical position commands.
+        servo.setDirection(Servo.Direction.FORWARD);
+        servo.scaleRange(0.0, 1.0);
+        servo.setPwmRange(new PwmControl.PwmRange(500, 2500));
+    }
+
+    /** Call only during active loops, after the shared field tracker updates. */
+    public void update(RedGoalDistance tracking, boolean togglePressed) {
+        if (togglePressed) enabled = !enabled;
+        long now = System.nanoTime();
+        double dt = (now - lastNs) / 1e9;
+        lastNs = now;
+        Pose robot = tracking.poseIfReady();
+        Pose goal = tracking.closestRedCellIfReady();
+        boolean valid = robot != null && goal != null;
+        boolean write = aim.update(enabled,
+                valid ? robot.x() : Double.NaN, valid ? robot.y() : Double.NaN,
+                valid ? robot.heading() : Double.NaN,
+                valid ? goal.x() : Double.NaN, valid ? goal.y() : Double.NaN, dt);
+        if (write && Math.abs(aim.servo1Position() - lastPosition) > 0.0001) {
+            servo1.setPosition(aim.servo1Position());
+            servo2.setPosition(aim.servo2Position());
+            lastPosition = aim.servo1Position();
+        }
+    }
+
+    public void addTelemetry(Telemetry telemetry) {
+        telemetry.addData("Turret auto aim", aim.status());
+        telemetry.addData("Turret bearing / reachable / command", "%.1f / %.1f / %.1f deg CW",
+                aim.bearingDeg(), aim.reachableDeg(), aim.commandDeg());
+        telemetry.addData("Turret servo commands 1 / 2", "%.4f / %.4f",
+                aim.servo1Position(), aim.servo2Position());
+        telemetry.addLine("Back: pause/resume turret aim. Commanded angle is not measured feedback.");
+        if (aim.status() == ServoTurretAim.Status.TRAVEL_LIMIT) {
+            telemetry.addLine("Goal outside turret travel: turn the robot to bring it within range.");
+        }
+    }
+}

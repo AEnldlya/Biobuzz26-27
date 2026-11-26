@@ -1,0 +1,63 @@
+package org.firstinspires.ftc.teamcode;
+
+/** Hardware-independent aiming and paired-servo mapping. Angles are clockwise from robot front. */
+public final class ServoTurretAim {
+    public static final double NEUTRAL = 0.5;
+    public static final double SERVO_RANGE_DEG = 360.0; // Axon MAX/MINI MK2 in full-range position mode
+    public static final double TURRET_TURNS_PER_SERVO_TURN = 0.868965537;
+    public static final double TURRET_RANGE_DEG = SERVO_RANGE_DEG * TURRET_TURNS_PER_SERVO_TURN;
+    public static final double MAX_ANGLE_DEG = TURRET_RANGE_DEG / 2.0;
+    public static final double MAX_COMMAND_RATE_DEG_PER_SEC = 240.0;
+    // Hold the same travel limit through the unreachable rear sector to avoid wrap chatter.
+    private static final double WRAP_HYSTERESIS_DEG = 180.0 - MAX_ANGLE_DEG + 5.0;
+    // Rear-left coordinates: robot center (7, 7.5), turret pivot (7, 6) inches.
+    public static final double PIVOT_FORWARD_IN = -1.5;
+    public static final double PIVOT_LEFT_IN = 0.0;
+
+    public enum Status { WAITING_FOR_START, TRACKING, TRAVEL_LIMIT, INVALID_POSE, PAUSED }
+    private double commandDeg;
+    private double bearingDeg = Double.NaN;
+    private double reachableDeg = Double.NaN;
+    private Status status = Status.WAITING_FOR_START;
+
+    /** Returns false when no new servo command should be issued. Holds last command on bad data. */
+    public boolean update(boolean enabled, double x, double y, double headingRad,
+                          double goalX, double goalY, double dtSeconds) {
+        bearingDeg = reachableDeg = Double.NaN;
+        if (!enabled) {
+            status = Status.PAUSED;
+            return false;
+        }
+        TurretAim.Solution aim = TurretAim.solve(x, y, headingRad, 0, 0, 0,
+                goalX, goalY, PIVOT_FORWARD_IN, PIVOT_LEFT_IN, 0, 0, null);
+        if (!aim.valid || !Double.isFinite(dtSeconds) || dtSeconds <= 0) {
+            status = Status.INVALID_POSE;
+            return false;
+        }
+        bearingDeg = aim.geometricAngleDeg;
+        reachableDeg = TurretAim.reachableAngle(bearingDeg, commandDeg,
+                -MAX_ANGLE_DEG, MAX_ANGLE_DEG, WRAP_HYSTERESIS_DEG);
+        boolean limited = Math.abs(TurretAim.wrapDeg(reachableDeg - bearingDeg)) > 0.01;
+        status = limited ? Status.TRAVEL_LIMIT : Status.TRACKING;
+        // Cap the time step as well as the speed so a delayed loop cannot cause a large jump.
+        double maxStep = MAX_COMMAND_RATE_DEG_PER_SEC * Math.min(dtSeconds, 0.05);
+        commandDeg += Math.max(-maxStep, Math.min(maxStep, reachableDeg - commandDeg));
+        commandDeg = Math.max(-MAX_ANGLE_DEG, Math.min(MAX_ANGLE_DEG, commandDeg));
+        return true;
+    }
+
+    public double servo1Position() { return clamp(NEUTRAL + commandDeg / TURRET_RANGE_DEG); }
+    public double servo2Position() { return servo1Position(); }
+    private static double clamp(double value) { return Math.max(0.0, Math.min(1.0, value)); }
+    public double commandDeg() { return commandDeg; }
+    public double bearingDeg() { return bearingDeg; }
+    public double reachableDeg() { return reachableDeg; }
+    public Status status() { return status; }
+
+    public static double pivotX(double x, double headingRad) {
+        return x + PIVOT_FORWARD_IN * Math.cos(headingRad) - PIVOT_LEFT_IN * Math.sin(headingRad);
+    }
+    public static double pivotY(double y, double headingRad) {
+        return y + PIVOT_FORWARD_IN * Math.sin(headingRad) + PIVOT_LEFT_IN * Math.cos(headingRad);
+    }
+}

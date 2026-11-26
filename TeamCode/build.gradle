@@ -30,7 +30,7 @@ dependencies {
 
 // Deterministic geometry, shot-calibration and localization checks on the desktop JVM.
 // Use Android's resolved test classpath so the checks exercise our actual Pedro/FTC versions.
-def trackingCheckTasks = ['TurretAimTest', 'ShotTableTest', 'FieldLocalizerTest'].collect { checkName ->
+def trackingCheckTasks = ['TurretAimTest', 'ServoTurretAimTest', 'TeleOpShotRegressionTest', 'ShotTableTest', 'FieldLocalizerTest'].collect { checkName ->
     tasks.register("check${checkName}", JavaExec) {
         dependsOn 'compileDebugUnitTestJavaWithJavac'
         mainClass = "org.firstinspires.ftc.teamcode.${checkName}"
