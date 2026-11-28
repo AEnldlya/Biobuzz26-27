@@ -67,6 +67,19 @@ Configure these names in the Robot Controller configuration:
 - Scrimage no longer maps or commands `rotateServo1`, `rotateServo2`, or `blockServo`. The former B-button transfer-servo movement is removed.
 - **Gamepad 1 left bumper** sends `dropdownServo` (Axon) to **0.0** (`DROPDOWN_UP`); **right bumper** to **0.83** (`DROPDOWN_DOWN`). The command sweeps the full travel in `DROPDOWN_TRAVEL_SECONDS` (0.8 s) because an instant full-travel jump stopped at 45-90 degrees, likely the Axon current burst browning out servo power. If it still stops short, check servo power (Servo Power Module or another hub port).
 - It holds the last position after release. Nothing moves the dropdown during INIT.
+
+## Gamepad 2 corner resets (TeleOp Scrimage and Motor Control)
+
+Push the robot **square into a field corner** (both sides flat on the walls), then press:
+
+| Button | Corner (as seen from the red drive team: blue wall ahead, audience on the right) | Field corner |
+|---|---|---|
+| A | near-right: red wall + audience wall | (0, 0) |
+| X | near-left: red wall + far wall | (0, 144) |
+| Y | far-left: blue wall + far wall | (144, 144) |
+| B | far-right: blue wall + audience wall | (144, 0) |
+
+The heading snaps to the nearest 90 degrees and the robot center is placed 7 / 7.5 in from the walls (14 x 15 in robot) for that heading. Use it whenever turret aim drifts, especially before shooting from the far half. Telemetry shows the last reset.
 ## Legacy motor-driven turret notes (other OpModes)
 
 - Other motor-driven turret OpModes use `turretMotor`; Motor Control and Scrimage use the two servos described above.

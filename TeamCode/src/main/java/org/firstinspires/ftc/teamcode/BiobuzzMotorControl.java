@@ -112,6 +112,7 @@ public class BiobuzzMotorControl extends OpMode {
     @Override
     public void init_loop() {
         goalDistance.update(gamepad1.startWasPressed());
+        goalDistance.checkCornerResets(gamepad2);
         telemetry.addData("Dropdown servo command (0 to 1)", "%.2f", dropdownPosition);
         goalDistance.addTelemetry(telemetry);
         servoTurret.addTelemetry(telemetry);
@@ -121,6 +122,7 @@ public class BiobuzzMotorControl extends OpMode {
     @Override
     public void loop() {
         goalDistance.update(gamepad1.startWasPressed());
+        goalDistance.checkCornerResets(gamepad2);
         servoTurret.update(goalDistance, gamepad1.backWasPressed());
         // Keep the last selected feed direction until another button is pressed.
         if (gamepad1.b) {

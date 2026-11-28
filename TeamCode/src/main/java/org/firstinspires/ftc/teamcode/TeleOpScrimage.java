@@ -124,6 +124,7 @@ public class TeleOpScrimage extends OpMode {
     public void init_loop() {
         telemetry.addData("Shooter controller build", SHOOTER_CONTROL_BUILD);
         goalDistance.update(gamepad1.startWasPressed());
+        goalDistance.checkCornerResets(gamepad2);
         updateShotSettings();
         addShotTelemetry();
         goalDistance.addTelemetry(telemetry);
@@ -134,6 +135,7 @@ public class TeleOpScrimage extends OpMode {
     @Override
     public void loop() {
         goalDistance.update(gamepad1.startWasPressed());
+        goalDistance.checkCornerResets(gamepad2);
         updateShotSettings();
         servoTurret.update(goalDistance, gamepad1.backWasPressed());
         double forward = -gamepad1.left_stick_y;

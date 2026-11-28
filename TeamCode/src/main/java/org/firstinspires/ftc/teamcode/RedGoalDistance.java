@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -33,11 +34,49 @@ public final class RedGoalDistance {
             // setPose changes X/Y/heading; it does not recalibrate the IMU.
             localizer.setPose(startingPose());
             resetRequests++;
+            lastReset = "start (57, 9)";
         }
     }
 
     static Pose startingPose() {
         return new Pose(57.0, 9.0, Math.toRadians(180.0));
+    }
+
+    // Robot footprint for corner resets: 14 in wide, 15 in long (see ServoTurretAim).
+    private static final double HALF_WIDTH_IN = 7.0;
+    private static final double HALF_LENGTH_IN = 7.5;
+    private String lastReset = "start (57, 9)";
+
+    /**
+     * Re-anchor odometry with the robot pushed SQUARE into a field corner (both bumpers flat on
+     * the two walls). The heading snaps to the nearest 90 deg (the walls square the robot up), and
+     * the center is placed half a robot from each wall for that heading. Call right after
+     * update(), so the write follows the read like the start reset.
+     */
+    /**
+     * Gamepad 2 corner resets, laid out as the field looks from the red drive team
+     * (blue wall ahead, audience on the right): A near-right, X near-left, Y far-left, B far-right.
+     */
+    public void checkCornerResets(Gamepad gamepad) {
+        if (gamepad.aWasPressed()) resetToCorner("A red-wall/audience", false, false);
+        if (gamepad.xWasPressed()) resetToCorner("X red-wall/far", false, true);
+        if (gamepad.yWasPressed()) resetToCorner("Y blue-wall/far", true, true);
+        if (gamepad.bWasPressed()) resetToCorner("B blue-wall/audience", true, false);
+    }
+
+    public void resetToCorner(String name, boolean blueWall, boolean farFromAudience) {
+        double heading = localizer.state().pose().heading();
+        double quarter = Math.PI / 2.0;
+        double snapped = Math.round(heading / quarter) * quarter;
+        boolean facingX = Math.abs(Math.cos(snapped)) > 0.5;
+        double halfX = facingX ? HALF_LENGTH_IN : HALF_WIDTH_IN;
+        double halfY = facingX ? HALF_WIDTH_IN : HALF_LENGTH_IN;
+        double x = blueWall ? Field.SIZE - halfX : halfX;
+        double y = farFromAudience ? Field.SIZE - halfY : halfY;
+        localizer.setPose(new Pose(x, y, snapped));
+        resetRequests++;
+        lastReset = String.format("%s corner (%.1f, %.1f), heading %.0f deg",
+                name, x, y, Math.toDegrees(snapped));
     }
 
     /** Shared pose for distance display and turret aim; never expose stale data as usable. */
@@ -66,7 +105,9 @@ public final class RedGoalDistance {
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addLine("Gamepad 1 Start/Menu: reset at (57, 9) in, facing 180 deg. Stop moving first.");
-        telemetry.addData("Start-position reset requests", resetRequests);
+        telemetry.addLine("Gamepad 2 corner resets (push robot square into the corner first):");
+        telemetry.addLine("  A red wall+audience | X red wall+far | Y blue wall+far | B blue wall+audience");
+        telemetry.addData("Position resets / last", "%d / %s", resetRequests, lastReset);
         telemetry.addData("Goal tracking", localizer.status());
         localizer.addTelemetry(telemetry);
         if (!localizer.isReady()) {
