@@ -9,6 +9,9 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.Servo;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
@@ -81,25 +84,25 @@ public class RedAuto extends OpMode {
     //    The dropdown goes down (0.83) on the way to the entry; then the robot creeps entry -> end
     //    with the intake ON and keeps intaking FLOWER_INTAKE_SECONDS so all 4 POLLEN drop out.
     //    The dropdown comes back up (0.0) when the pickup is done.
-    private final Pose flower1EntryPose = point(UNSET, UNSET, UNSET);
-    private final Pose flower1EndPose   = point(UNSET, UNSET, UNSET);
+    private final Pose flower1EntryPose = point(-16, -7.4, 90);
+    private final Pose flower1EndPose   = point(-16, 0.6, 90);
 
     // 3. CROSS THE FIELD between the red wall and the HIVE frame (straight lines between points).
-    private final Pose crossingNearPose = point(UNSET, UNSET, UNSET);
-    private final Pose crossingFarPose  = point(UNSET, UNSET, UNSET);
+    private final Pose crossingNearPose = point(-12.4, -62.9, 90);
+    private final Pose crossingFarPose  = point(-11, -3.6, 90);
 
     // 4. SHOT 2: fired while driving crossingFar -> here, at SHOT_2_CELL.
-    private final Pose farShotPose      = point(UNSET, UNSET, UNSET);
+    private final Pose farShotPose      = point(-11, -3.6, 90);
 
     // 5. FLOWER 2: same as flower 1 (entry = BEFORE the FLOWER, end = AT its bottom opening).
-    private final Pose flower2EntryPose = point(UNSET, UNSET, UNSET);
-    private final Pose flower2EndPose   = point(UNSET, UNSET, UNSET);
+    private final Pose flower2EntryPose = point(-25, -111.5, 270);
+    private final Pose flower2EndPose   = point(-25,-119 , 270);
 
     // 6. SHOT 3: fired while driving flower2End -> here, at SHOT_3_CELL.
-    private final Pose finalShotPose    = point(UNSET, UNSET, UNSET);
+    private final Pose finalShotPose    = point(-24.5, -113, 270);
 
     // 7. PARK: must be at least partly in the red LOADING ZONE (X 88.5..112.5, Y 37..48) for 5 pts.
-    private final Pose parkPose         = point(UNSET, UNSET, UNSET);
+    private final Pose parkPose         = point(18, -97.2, 180);
 
     // Which red CELL each later volley aims at. Red starts with the AUDIENCE CELL up. When enough
     // balls land in the up CELL the HIVE TIPS (20 pts) and the OTHER CELL comes up. FAR assumes the
@@ -180,6 +183,7 @@ public class RedAuto extends OpMode {
     private long previousLoopNs;
     private double feedElapsedSeconds;
     private String status = "Fill in the coordinate block";
+    private List<String> warnings = new ArrayList<>();
 
     /**
      * DRIVE: travel. INTAKE_DRIVE: creep into a FLOWER with the intake on, then keep intaking.
@@ -225,13 +229,14 @@ public class RedAuto extends OpMode {
     @Override
     public void init() {
         buildRoutine();
-        String problem = validateCoordinates();
+        String problem = missingCoordinate();
         if (problem != null) {
-            status = "COORDINATES REQUIRED: " + problem;
+            status = "WILL NOT RUN - " + problem;
             telemetry.addLine(status);
             telemetry.update();
             return;
         }
+        warnings = coordinateWarnings();
 
         hubs = new Hubs(hardwareMap);
         follower = Constants.create(hardwareMap);
@@ -538,6 +543,10 @@ public class RedAuto extends OpMode {
 
     private void addTelemetry() {
         telemetry.addData("Red auto", status);
+        if (!running && !warnings.isEmpty()) {
+            telemetry.addLine("WARNINGS (auto still runs; the robot drives your start-relative points):");
+            for (String warning : warnings) telemetry.addLine("  - " + warning);
+        }
         if (initialized) {
             telemetry.addData("Step", "%d / %d", Math.min(stepIndex + 1, steps.length), steps.length);
             if (running) telemetry.addData("AUTO time", "%.1f s", (nowNanos() - autoStartNs) / 1e9);
@@ -552,47 +561,51 @@ public class RedAuto extends OpMode {
         telemetry.update();
     }
 
-    private String validateCoordinates() {
-        if (!validPoint(startPose)) return "startPose needs finite X, Y and heading inside the field";
+    /** The only thing that blocks INIT: a point that was never filled in (still UNSET). */
+    private String missingCoordinate() {
+        if (!FieldLocalizer.isFinite(startPose)) return "Field.RED_START is not a valid pose";
+        for (Step step : steps) {
+            if (!FieldLocalizer.isFinite(step.target)) return step.name + " is not filled in (UNSET)";
+        }
+        return null;
+    }
+
+    /**
+     * Problems that do NOT stop the auto. Driving only uses your start-relative numbers, so it
+     * works from wherever the robot really starts. These checks use field positions through
+     * Field.RED_START: if RED_START is not where the robot really starts, they (and the turret
+     * aim) are wrong, and fixing RED_START is the first thing to do.
+     */
+    private List<String> coordinateWarnings() {
+        List<String> warnings = new ArrayList<>();
         for (Step step : steps) {
             if (!validPoint(step.target)) {
-                return step.name + " is not set, or lands outside the field (numbers are measured "
-                        + "from the start: +X forward, +Y left)";
+                warnings.add(step.name + ": off the field (check Field.RED_START matches the real start)");
+                continue;
             }
             if (step.target.x() > Field.CENTER - ROBOT_HALF_DIAGONAL_IN) {
-                return step.name + " is too close to / past the field center: the robot must stay on "
-                        + "the red side (G402). Move it LEFT (more +Y) in start-relative numbers";
-            }
-            if (step.action == Action.SHOOT_DRIVE && !Field.isOnOpeningSide(step.target, step.cell)) {
-                return step.name + ": a " + step.cell + " shot must end on the "
-                        + (step.cell == Field.CellSide.FAR ? "far" : "audience") + " half of the field";
+                warnings.add(step.name + ": near/past the field center, off the red side (G402)");
             }
             if (step.action == Action.SHOOT_DRIVE) {
+                if (!Field.isOnOpeningSide(step.target, step.cell)) {
+                    warnings.add(step.name + ": a " + step.cell + " shot should end on the "
+                            + (step.cell == Field.CellSide.FAR ? "far" : "audience") + " half");
+                }
                 double turretDeg = standingTurretAngleDeg(step.target, step.cell);
                 if (!(Math.abs(turretDeg) <= MAX_SHOT_TURRET_DEG)) {
-                    return String.format("%s: turret would need %.0f deg (limit +/-%.0f). Turn the "
-                            + "robot heading toward the CELL", step.name, turretDeg, MAX_SHOT_TURRET_DEG);
+                    warnings.add(String.format("%s: turret needs %.0f deg (limit %.0f): face the CELL more",
+                            step.name, turretDeg, MAX_SHOT_TURRET_DEG));
                 }
-                // Leftover balls are fired standing at the shot pose, so it must be inside the
-                // TeleOp shot calibration (distance and approach angle to the CELL).
                 String calibration = ScrimageShooter.calibrationProblem(step.target, step.cell);
-                if (calibration != null) {
-                    return step.name + " is outside the shot calibration: " + calibration;
-                }
+                if (calibration != null) warnings.add(step.name + ": outside shot calibration: " + calibration);
             }
         }
-        // PARK: at least partly inside the LOADING ZONE (x 0..11, y 96..120).
         if (parkPose.x() - ROBOT_HALF_WIDTH_IN >= LOADING_ZONE_DEPTH_IN
                 || parkPose.y() + ROBOT_HALF_WIDTH_IN <= LOADING_ZONE_MIN_Y
                 || parkPose.y() - ROBOT_HALF_WIDTH_IN >= LOADING_ZONE_MAX_Y) {
-            return "parkPose must put the robot partly in the red LOADING ZONE (field x 0..11, "
-                    + "y 96..120; see the start-relative numbers in the coordinate block)";
+            warnings.add("parkPose: not in the red LOADING ZONE (no PARK points)");
         }
-        if (Math.hypot(parkPose.x() - finalShotPose.x(), parkPose.y() - finalShotPose.y())
-                <= POSITION_TOLERANCE_IN * 2.0) {
-            return "parkPose must be separate from finalShotPose";
-        }
-        return null;
+        return warnings;
     }
 
     /** Turret angle (clockwise from robot forward) to hit the CELL standing still at this pose. */

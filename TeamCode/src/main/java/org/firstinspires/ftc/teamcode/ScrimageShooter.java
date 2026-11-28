@@ -139,9 +139,9 @@ public final class ScrimageShooter {
         }
     }
 
-    /** Up to speed AND the shot settings come from the live calibrated fit (not held/preset). */
+    /** Up to speed. Like TeleOp, outside the calibrated fit it shoots with the last/preset settings. */
     public boolean readyToShoot() {
-        return ready && shotSettings.hasLiveGeometry();
+        return ready;
     }
 
     public void stop() {
