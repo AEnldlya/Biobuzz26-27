@@ -69,9 +69,11 @@ public class RedAuto extends OpMode {
     //   shots 2-3 / FAR CELL      X 117..133.5, Y -13.5..9   (the far-wall FLOWER spot is inside)
     // INIT refuses a shot pose outside its zone. The Pose Finder warns about it live.
 
-    // Start = (0, 0, 0) in the numbers above. On the field it is Field.RED_START (shared with
-    // TeleOp/ShotTuner): (48, 7.5) facing 90, back against the audience wall, ~48 in from the CELL.
-    private final Pose startPose        = Field.startPose(ALLIANCE);
+    // Start = (0, 0, 0). The auto DRIVES purely on these start-relative numbers: tracking is set to
+    // (0, 0, 0) at INIT exactly like the Pose Finder, so it goes where you recorded. Only the
+    // turret/shooter aim (and the warnings) need the field: they convert through Field.RED_START,
+    // which must be where the robot really starts on the field for the shots to aim right.
+    private final Pose startPose        = new Pose(0, 0, 0);
 
     // 1. PRELOAD: fired while driving start -> here. Must stay on the audience half (X < 64.5).
     //    Leaving it = startPose shoots standing still (what the 11/17 video tested).
@@ -321,8 +323,9 @@ public class RedAuto extends OpMode {
             shooter.update(null, null, null);
             return;
         }
-        Pose pose = follower.pose();
-        com.pedropathing.math.Velocity velocity = follower.velocity();
+        // Tracking is start-relative; the CELLS are field positions, so convert the robot.
+        Pose pose = toField(follower.pose());
+        com.pedropathing.math.Velocity velocity = toField(follower.velocity());
         Pose cell = Field.cellAimPoint(ALLIANCE, aimCell);
         double flightTime = ShotTable.timeOfFlight(RedGoalDistance.distanceFromTurret(pose, cell));
         if (!Double.isFinite(flightTime)) flightTime = 1.0;
@@ -463,7 +466,7 @@ public class RedAuto extends OpMode {
         boolean ready = localization.isReady()
                 && speed() <= SHOOT_MAX_SPEED_IN_PER_SEC
                 && turret.isOnTarget() && shooter.readyToShoot()
-                && Field.isOnOpeningSide(follower.pose(), step.cell);
+                && Field.isOnOpeningSide(toField(follower.pose()), step.cell);
         if (!ready) {
             readySinceNs = 0;
             feeding = false;
@@ -563,7 +566,7 @@ public class RedAuto extends OpMode {
 
     /** The only thing that blocks INIT: a point that was never filled in (still UNSET). */
     private String missingCoordinate() {
-        if (!FieldLocalizer.isFinite(startPose)) return "Field.RED_START is not a valid pose";
+        if (!FieldLocalizer.isFinite(Field.RED_START)) return "Field.RED_START is not a valid pose";
         for (Step step : steps) {
             if (!FieldLocalizer.isFinite(step.target)) return step.name + " is not filled in (UNSET)";
         }
@@ -579,30 +582,32 @@ public class RedAuto extends OpMode {
     private List<String> coordinateWarnings() {
         List<String> warnings = new ArrayList<>();
         for (Step step : steps) {
-            if (!validPoint(step.target)) {
+            Pose target = toField(step.target);
+            if (!validPoint(target)) {
                 warnings.add(step.name + ": off the field (check Field.RED_START matches the real start)");
                 continue;
             }
-            if (step.target.x() > Field.CENTER - ROBOT_HALF_DIAGONAL_IN) {
+            if (target.x() > Field.CENTER - ROBOT_HALF_DIAGONAL_IN) {
                 warnings.add(step.name + ": near/past the field center, off the red side (G402)");
             }
             if (step.action == Action.SHOOT_DRIVE) {
-                if (!Field.isOnOpeningSide(step.target, step.cell)) {
+                if (!Field.isOnOpeningSide(target, step.cell)) {
                     warnings.add(step.name + ": a " + step.cell + " shot should end on the "
                             + (step.cell == Field.CellSide.FAR ? "far" : "audience") + " half");
                 }
-                double turretDeg = standingTurretAngleDeg(step.target, step.cell);
+                double turretDeg = standingTurretAngleDeg(target, step.cell);
                 if (!(Math.abs(turretDeg) <= MAX_SHOT_TURRET_DEG)) {
                     warnings.add(String.format("%s: turret needs %.0f deg (limit %.0f): face the CELL more",
                             step.name, turretDeg, MAX_SHOT_TURRET_DEG));
                 }
-                String calibration = ScrimageShooter.calibrationProblem(step.target, step.cell);
+                String calibration = ScrimageShooter.calibrationProblem(target, step.cell);
                 if (calibration != null) warnings.add(step.name + ": outside shot calibration: " + calibration);
             }
         }
-        if (parkPose.x() - ROBOT_HALF_WIDTH_IN >= LOADING_ZONE_DEPTH_IN
-                || parkPose.y() + ROBOT_HALF_WIDTH_IN <= LOADING_ZONE_MIN_Y
-                || parkPose.y() - ROBOT_HALF_WIDTH_IN >= LOADING_ZONE_MAX_Y) {
+        Pose park = toField(parkPose);
+        if (park.x() - ROBOT_HALF_WIDTH_IN >= LOADING_ZONE_DEPTH_IN
+                || park.y() + ROBOT_HALF_WIDTH_IN <= LOADING_ZONE_MIN_Y
+                || park.y() - ROBOT_HALF_WIDTH_IN >= LOADING_ZONE_MAX_Y) {
             warnings.add("parkPose: not in the red LOADING ZONE (no PARK points)");
         }
         return warnings;
@@ -621,9 +626,21 @@ public class RedAuto extends OpMode {
                 && pose.y() >= 0 && pose.y() <= Field.SIZE;
     }
 
-    /** Start-relative (X forward, Y left, heading degrees from the start) -> field pose. */
+    /** Start-relative pose (X forward, Y left, heading degrees from the start). Driven as-is. */
     private static Pose point(double x, double y, double headingDegrees) {
-        return Field.redStartToField(new Pose(x, y, Math.toRadians(headingDegrees)));
+        return new Pose(x, y, Math.toRadians(headingDegrees));
+    }
+
+    /** Start-relative -> field, only for aiming at the CELLS and for the warnings. */
+    private static Pose toField(Pose relative) {
+        return Field.redStartToField(relative);
+    }
+
+    /** Start-relative velocity -> field velocity (rotate by the start heading). */
+    private static com.pedropathing.math.Velocity toField(com.pedropathing.math.Velocity v) {
+        double h0 = Field.RED_START.heading();
+        double c = Math.cos(h0), s = Math.sin(h0);
+        return new com.pedropathing.math.Velocity(c * v.vx - s * v.vy, s * v.vx + c * v.vy, v.omega);
     }
 
     private static Step drive(String name, Pose target) {
