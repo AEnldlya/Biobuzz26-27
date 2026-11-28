@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.pedro;
 
+import com.acmerobotics.dashboard.config.Config;
 import com.pedropathing.algorithm.Algorithm;
 import com.pedropathing.algorithm.Foresight;
 import com.pedropathing.algorithm.ForesightConfig;
@@ -23,12 +24,43 @@ import org.firstinspires.ftc.teamcode.FieldLocalizer;
  * Pedro Pathing 3.0 robot config.
  *
  * Drivetrain values are carried over from 2.0.4; Pinpoint offsets use measured pod positions.
- * Foresight is new in 3.0 and has no direct 2.0 equivalent, so its values below are seeded
- * from the old tuning (max velocities, zero-power deceleration, translational/heading P) and
- * MUST be re-tuned with AutoTune: with the robot on, open http://192.168.43.1:10158 and run
- * "3. Foresight" (see Tuning.java).
+ * Foresight gains are tunable live via FTC Dashboard (192.168.43.1:8080/dash on the robot WiFi).
+ * After changing values on the dashboard, call Constants.applyTuning() in your opmode's loop()
+ * to push the new values in. For a full auto-tune, use Pedro's AutoTune at 192.168.43.1:10158.
  */
+@Config
 public class Constants {
+
+    // ---- Translational correction (how hard the robot pushes back onto the path line) ----
+    // kP_near: P gain when the robot is LESS than translationalErrorThreshold inches off the path.
+    // kP_far:  P gain when the robot is MORE than translationalErrorThreshold inches off.
+    // Near uses a higher gain for a crisp snap-to-line; far uses lower to avoid overcorrecting.
+    // If the robot is jerky/oscillating on straight runs: lower kP_near first.
+    public static double kP_near = 0.22;
+    public static double kP_far  = 0.087;
+    public static double translationalErrorThreshold = 4.0; // inches
+
+    // ---- Heading correction (how hard the robot turns to fix its facing) ----
+    // If the robot spins back and forth: lower kP_heading.
+    public static double kP_heading = 1.0;
+
+    // ---- Drive feedforward (how much power the robot applies per inch/sec of target speed) ----
+    // Set maxForwardVelocity and maxStrafeVelocity to the robot's actual top speed (inches/sec).
+    // Run the robot at full power and measure how fast it goes. kV is derived automatically.
+    // If the robot is sluggish / undershoots speed targets: increase these values.
+    // If the robot runs too hot and overshoots: decrease them.
+    public static double maxForwardVelocity = 54.968; // in/s
+    public static double maxStrafeVelocity  = 44.004; // in/s
+
+    // ---- Braking / deceleration ----
+    // naturalForwardDecel / naturalStrafeDecel: how fast the robot slows down on its own (in/s^2).
+    // Pedro uses these to predict where to start braking so the robot stops at the right point.
+    // If the robot overshoots waypoints: increase these. If it brakes too early: decrease them.
+    public static double naturalForwardDecel = 68.3;  // in/s^2
+    public static double naturalStrafeDecel  = 79.305; // in/s^2
+
+    // -----------------------------------------------------------------------
+
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
         c.frontLeftName.set("frontLeftMotor");
         c.frontRightName.set("frontRightMotor");
@@ -40,10 +72,6 @@ public class Constants {
         c.backRightDirection.set(DcMotorSimple.Direction.REVERSE);
     });
 
-    // Top view: robot is 14 in wide by 15 in long; rear-left origin, +Y toward front.
-    // Center (7, 7.5); forward pod (5.5, 2); strafe pod (8.5, 2), all inches.
-    // Pinpoint needs forward pod's sideways offset (left positive), and strafe pod's
-    // longitudinal offset (forward positive), relative to the robot center.
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
@@ -51,34 +79,42 @@ public class Constants {
         c.yPodOffset.set(-5.5);
         c.offsetUnits.set(DistanceUnit.INCH);
         c.globalDistanceUnit.set(DistanceUnit.INCH);
-        // Pinpoint's internal IMU supplies heading; its two pods supply translation. Keep the
-        // robot still during INIT calibration. In-match pose resets do not recalibrate the IMU.
         c.resetMode.set(PinpointLocalizer.ResetMode.RECALIBRATE_IMU);
         c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
         c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
     });
 
     public static ForesightConfig foresightConfig = new ForesightConfig(c -> {
-        // 2.0.4: secondary translational P 0.22 under 4 in of error, primary 0.087 beyond
-        c.forwardTranslational.set(Controller.piecewise(Controller.proportional(0.22)).put(4.0, Controller.proportional(0.087)));
-        c.strafeTranslational.set(Controller.piecewise(Controller.proportional(0.22)).put(4.0, Controller.proportional(0.087)));
-
-        // power per in/s ~ 1 / max velocity
-        c.coast.set(Controller.proportionalFeedforward(1.0 / 54.968));
-        c.brake.set(Controller.proportionalFeedforward(1.0 / 54.968));
-
-        c.headingFeedback.set(Controller.proportional(1.0));
-        // stopping distance ~ linear*v + quadratic*v|v|; quadratic = 1 / (2 * deceleration)
+        c.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
+        c.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
+        c.coast.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
+        c.brake.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
+        c.headingFeedback.set(Controller.proportional(kP_heading));
         c.headingBrakeCoefficients.set(Vector2D.cartesian(0.02, 0.04));
         c.linearBrakeCoefficients.set(Matrix.diag(0.02, 0.02));
-        c.quadraticBrakeCoefficients.set(Matrix.diag(1.0 / (2 * 68.3), 1.0 / (2 * 79.305)));
-
-        // 2.0.4 xVelocity / yVelocity and |zero power acceleration|
-        c.maxAchievableForwardVelocity.set(54.968);
-        c.maxAchievableStrafeVelocity.set(44.004);
-        c.naturalForwardDeceleration.set(68.3);
-        c.naturalStrafeDeceleration.set(79.305);
+        c.quadraticBrakeCoefficients.set(Matrix.diag(1.0 / (2 * naturalForwardDecel), 1.0 / (2 * naturalStrafeDecel)));
+        c.maxAchievableForwardVelocity.set(maxForwardVelocity);
+        c.maxAchievableStrafeVelocity.set(maxStrafeVelocity);
+        c.naturalForwardDeceleration.set(naturalForwardDecel);
+        c.naturalStrafeDeceleration.set(naturalStrafeDecel);
     });
+
+    /**
+     * Call this in your opmode's loop() while tuning to push dashboard changes into Pedro live.
+     * Not needed during competition — the values are baked in at INIT.
+     */
+    public static void applyTuning() {
+        foresightConfig.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
+        foresightConfig.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
+        foresightConfig.coast.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
+        foresightConfig.brake.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
+        foresightConfig.headingFeedback.set(Controller.proportional(kP_heading));
+        foresightConfig.quadraticBrakeCoefficients.set(Matrix.diag(1.0 / (2 * naturalForwardDecel), 1.0 / (2 * naturalStrafeDecel)));
+        foresightConfig.maxAchievableForwardVelocity.set(maxForwardVelocity);
+        foresightConfig.maxAchievableStrafeVelocity.set(maxStrafeVelocity);
+        foresightConfig.naturalForwardDeceleration.set(naturalForwardDecel);
+        foresightConfig.naturalStrafeDeceleration.set(naturalStrafeDecel);
+    }
 
     public static FieldLocalizer localizer(HardwareMap hardwareMap) {
         return new FieldLocalizer(hardwareMap, localizerConfig);
