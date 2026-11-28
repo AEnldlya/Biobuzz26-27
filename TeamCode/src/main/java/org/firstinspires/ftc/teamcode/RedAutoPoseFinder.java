@@ -16,14 +16,18 @@ import java.io.IOException;
 import java.util.Locale;
 
 /**
- * Drive the robot to each RED AUTO position and record it. Tracking starts at Field.RED_START,
- * the same pose RedAuto starts from, so place the robot exactly where it starts auto.
+ * Drive the robot to each RED AUTO position and record it.
+ *
+ * Tracking is (0, 0, 0) at INIT: place the robot exactly where it starts auto. Every pose is
+ * relative to that start: +X = forward (the way the robot faced at the start), +Y = left,
+ * heading in degrees from the start heading (CCW positive). RedAuto's coordinate block uses the
+ * same start-relative numbers, so the recorded lines paste straight in.
  *
  * Gamepad 1: sticks drive (robot-centric), hold right bumper for slow precise driving,
  *            D-pad up/down choose the position, A records it (and moves to the next),
  *            B clears it, right trigger runs the intake (to check a FLOWER pickup spot),
- *            Start resets tracking to RED_START.
- * Gamepad 2: A/X/Y/B corner resets, same as TeleOp Scrimage.
+ *            Start resets tracking to (0, 0, 0) - only with the robot back at the start.
+ * Gamepad 2: A/X/Y/B corner resets, same as TeleOp Scrimage (converted to start-relative).
  *
  * Telemetry shows the exact lines to paste into RedAuto's coordinate block; each record also
  * saves them to /sdcard/FIRST/RedAutoPoses.txt on the Control Hub and to the robot log.
@@ -32,7 +36,8 @@ import java.util.Locale;
 public class RedAutoPoseFinder extends OpMode {
     private static final String FILE_NAME = "RedAutoPoses.txt";
     private static final double SLOW_SCALE = 0.3;
-    private static final double RED_SIDE_MAX_X = Field.CENTER - 10.3; // RedAuto G402 check
+    private static final double RED_SIDE_MAX_FIELD_X = Field.CENTER - 10.3; // RedAuto G402 check
+    private static final Pose ORIGIN = new Pose(0, 0, 0);
 
     /** Same names and order as RedAuto's coordinate block. */
     private static final String[] NAMES = {
@@ -40,16 +45,16 @@ public class RedAutoPoseFinder extends OpMode {
             "crossingFarPose", "farShotPose", "flower2EntryPose", "flower2EndPose",
             "finalShotPose", "parkPose"};
     private static final String[] HINTS = {
-            "end of the preload shooting drive (Y < 72)",
+            "end of the preload shooting drive (audience half)",
             "just in front of the red-wall FLOWER",
             "intake at the FLOWER's bottom opening",
             "first point between red wall and HIVE frame",
             "second point, on the far half",
-            "end of shot 2 drive (Y > 72 for FAR)",
+            "end of shot 2 drive (far half for the FAR CELL)",
             "just in front of the far-wall FLOWER",
             "intake at the FLOWER's bottom opening",
-            "end of shot 3 drive (Y > 72 for FAR)",
-            "partly in red LOADING ZONE (x<18, y 89-127)"};
+            "end of shot 3 drive (far half for the FAR CELL)",
+            "partly in the red LOADING ZONE"};
     /** CELL for the shot poses (null = not a shot). Matches RedAuto defaults. */
     private static final Field.CellSide[] SHOT_CELL = {
             Field.CellSide.AUDIENCE, null, null, null, null, Field.CellSide.FAR,
@@ -66,7 +71,7 @@ public class RedAutoPoseFinder extends OpMode {
     public void init() {
         hubs = new Hubs(hardwareMap);
         localizer = Constants.localizer(hardwareMap);
-        localizer.setPose(Field.startPose(Alliance.RED));
+        localizer.setPose(ORIGIN);
         frontLeft = motor("frontLeftMotor", DcMotorSimple.Direction.FORWARD);
         frontRight = motor("frontRightMotor", DcMotorSimple.Direction.REVERSE);
         backLeft = motor("backLeftMotor", DcMotorSimple.Direction.FORWARD);
@@ -86,7 +91,7 @@ public class RedAutoPoseFinder extends OpMode {
     @Override
     public void init_loop() {
         updateTracking();
-        telemetry.addLine("Place the robot exactly at its AUTO start, keep it still, then press START.");
+        telemetry.addLine("Place the robot exactly at its AUTO start (this is 0, 0, 0). Keep still, then START.");
         addTelemetry();
     }
 
@@ -141,34 +146,46 @@ public class RedAutoPoseFinder extends OpMode {
         hubs.clearCache();
         localizer.update();
         // Resets go after the read, like RedGoalDistance.
-        if (gamepad1.startWasPressed()) localizer.setPose(Field.startPose(Alliance.RED));
-        double heading = localizer.state().pose().heading();
-        if (gamepad2.aWasPressed()) localizer.setPose(RedGoalDistance.cornerPose(heading, false, false));
-        if (gamepad2.xWasPressed()) localizer.setPose(RedGoalDistance.cornerPose(heading, false, true));
-        if (gamepad2.yWasPressed()) localizer.setPose(RedGoalDistance.cornerPose(heading, true, true));
-        if (gamepad2.bWasPressed()) localizer.setPose(RedGoalDistance.cornerPose(heading, true, false));
+        if (gamepad1.startWasPressed()) localizer.setPose(ORIGIN);
+        // Corners are field positions: work them out in field coordinates, then convert back.
+        double fieldHeading = Field.redStartToField(localizer.state().pose()).heading();
+        if (gamepad2.aWasPressed()) resetToCorner(fieldHeading, false, false);
+        if (gamepad2.xWasPressed()) resetToCorner(fieldHeading, false, true);
+        if (gamepad2.yWasPressed()) resetToCorner(fieldHeading, true, true);
+        if (gamepad2.bWasPressed()) resetToCorner(fieldHeading, true, false);
+    }
+
+    private void resetToCorner(double fieldHeading, boolean blueWall, boolean farFromAudience) {
+        localizer.setPose(Field.fieldToRedStart(
+                RedGoalDistance.cornerPose(fieldHeading, blueWall, farFromAudience)));
+    }
+
+    private static double degrees0to360(double radians) {
+        double deg = Math.toDegrees(radians) % 360.0;
+        return deg < 0 ? deg + 360.0 : deg;
     }
 
     /** One decimal for X/Y, whole degrees 0..359 for heading, as typed into RedAuto. */
     private static Pose rounded(Pose pose) {
-        double deg = Math.round(Math.toDegrees(pose.heading()));
-        deg = ((deg % 360) + 360) % 360;
+        double deg = Math.round(degrees0to360(pose.heading())) % 360;
         return new Pose(Math.round(pose.x() * 10) / 10.0, Math.round(pose.y() * 10) / 10.0,
                 Math.toRadians(deg));
     }
 
     private static String line(int i, Pose p) {
         return String.format(Locale.US, "private final Pose %-16s = point(%.1f, %.1f, %.0f);",
-                NAMES[i], p.x(), p.y(), (Math.toDegrees(p.heading()) % 360 + 360) % 360);
+                NAMES[i], p.x(), p.y(), degrees0to360(p.heading()));
     }
 
     /** Checks RedAuto's INIT also makes, so problems show up while you are still on the field. */
-    private static String warning(int i, Pose p) {
-        if (p.x() > RED_SIDE_MAX_X) return String.format(Locale.US, "X > %.1f: off the red side", RED_SIDE_MAX_X);
+    private static String warning(int i, Pose relative) {
+        Pose p = Field.redStartToField(relative);
+        if (p.x() > RED_SIDE_MAX_FIELD_X) return "too close to / past the field center (off the red side)";
         Field.CellSide cell = SHOT_CELL[i];
         if (cell != null) {
             if (!Field.isOnOpeningSide(p, cell)) {
-                return cell + " shot needs Y " + (cell == Field.CellSide.FAR ? "> 72" : "< 72");
+                return cell + " shot must end on the " + (cell == Field.CellSide.FAR ? "far" : "audience")
+                        + " half of the field";
             }
             Pose aim = Field.cellAimPoint(Alliance.RED, cell);
             TurretAim.Solution s = TurretAim.solve(p.x(), p.y(), p.heading(), 0, 0, 0, aim.x(), aim.y(),
@@ -184,7 +201,8 @@ public class RedAutoPoseFinder extends OpMode {
     }
 
     private void save() {
-        StringBuilder text = new StringBuilder("// RED AUTO poses from Red Auto Pose Finder\n");
+        StringBuilder text = new StringBuilder(
+                "// RED AUTO poses from Red Auto Pose Finder, relative to the start (0, 0, 0)\n");
         for (int i = 0; i < NAMES.length; i++) {
             if (recorded[i] != null) text.append(line(i, recorded[i])).append('\n');
         }
@@ -200,13 +218,17 @@ public class RedAutoPoseFinder extends OpMode {
 
     private void addTelemetry() {
         Pose pose = localizer.state().pose();
-        double deg = (Math.toDegrees(pose.heading()) % 360 + 360) % 360;
+        Pose field = Field.redStartToField(pose);
         telemetry.addData("Tracking", localizer.status());
-        telemetry.addData("NOW", "x %.1f   y %.1f   heading %.0f", pose.x(), pose.y(), deg);
+        telemetry.addData("NOW from start", "x %.1f   y %.1f   heading %.0f",
+                pose.x(), pose.y(), degrees0to360(pose.heading()));
+        telemetry.addData("   (field)", "x %.1f   y %.1f   heading %.0f",
+                field.x(), field.y(), degrees0to360(field.heading()));
+        telemetry.addLine("+X forward, +Y left, heading CCW - all from where the robot started");
         telemetry.addLine();
         telemetry.addData("Selected (dpad)", "%d/%d %s", selected + 1, NAMES.length, NAMES[selected]);
         telemetry.addLine("   " + HINTS[selected]);
-        telemetry.addLine("A record | B clear | RB slow | RT intake | Start reset to auto start");
+        telemetry.addLine("A record | B clear | RB slow | RT intake | Start = back to (0,0,0)");
         telemetry.addLine("Gamepad 2 corners: A red+audience  X red+far  Y blue+far  B blue+audience");
         telemetry.addLine();
         for (int i = 0; i < NAMES.length; i++) {

@@ -53,6 +53,28 @@ public final class Field {
         return alliance.fromRed(RED_START);
     }
 
+    /**
+     * Start-relative pose -> field pose. Start-relative means the robot was (0, 0, 0) where it
+     * started (RED_START): +X = the robot's forward at the start, +Y = its left at the start,
+     * heading 0 = facing the way it faced at the start (CCW positive). This is what the
+     * Red Auto Pose Finder records and what RedAuto's coordinate block uses.
+     */
+    public static Pose redStartToField(Pose relative) {
+        double h0 = RED_START.heading();
+        double c = Math.cos(h0), s = Math.sin(h0);
+        return new Pose(RED_START.x() + c * relative.x() - s * relative.y(),
+                RED_START.y() + s * relative.x() + c * relative.y(),
+                h0 + relative.heading());
+    }
+
+    /** Field pose -> start-relative pose (inverse of redStartToField). */
+    public static Pose fieldToRedStart(Pose field) {
+        double h0 = RED_START.heading();
+        double c = Math.cos(h0), s = Math.sin(h0);
+        double dx = field.x() - RED_START.x(), dy = field.y() - RED_START.y();
+        return new Pose(c * dx + s * dy, -s * dx + c * dy, field.heading() - h0);
+    }
+
     public static Pose cellAimPoint(Alliance alliance, CellSide upCell) {
         double x = alliance == Alliance.RED ? CENTER - HIVE_HALF_SPACING : CENTER + HIVE_HALF_SPACING;
         double y = upCell == CellSide.FAR ? CENTER + CELL_AIM_OFFSET : CENTER - CELL_AIM_OFFSET;

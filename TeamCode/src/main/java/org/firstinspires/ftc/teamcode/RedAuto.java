@@ -31,30 +31,34 @@ public class RedAuto extends OpMode {
     private static final double UNSET = Double.NaN;
 
     // ===================== FILL IN YOUR COORDINATES HERE =====================
-    // point(X inches, Y inches, ROBOT heading in DEGREES) for the robot CENTER, Pedro field
-    // coordinates (see Field.java): (0,0) = corner of the red wall and the audience wall.
-    // X = away from the red wall (must stay < 72 = red side), Y = away from the audience.
-    // 0 deg faces the blue wall (+X), 90 faces away from the audience (+Y), 180 faces the red wall.
+    // point(X inches, Y inches, heading DEGREES) for the robot CENTER, RELATIVE TO THE START:
+    // the robot is (0, 0, 0) where it starts auto. +X = forward (the way it faced at the start),
+    // +Y = left, heading = degrees turned from the start heading (CCW/left positive).
+    // Record these with the "Red Auto Pose Finder" TeleOp and paste its lines here.
+    // (point() converts them to field coordinates using Field.RED_START for aiming and checks.)
     //
-    // Field landmarks from the manual (Figures 9-2, 9-4, 10-2), approximate - check on your field:
-    //   red CELLS aim points      ~(59, 57) audience side, ~(59, 87) far side
-    //   HIVE frame base           x 47..97, y 52..92 (drive AROUND it, x < ~37 on the red side)
-    //   red-wall FLOWER           ~(2, 48)   -> e.g. robot center ~(12, 48) facing 180
-    //   far-wall FLOWER           ~(48, 142) -> e.g. robot center ~(48, 132) facing 90
-    //   red LOADING ZONE (park)   x 0..11, y 96..120 (on the red wall, far half)
-    // Those robot-center examples assume the intake is on the FRONT; change them if it isn't.
+    // Landmarks in these start-relative numbers, for the start at Field.RED_START = field
+    // (48, 7.5) facing away from the audience (manual Figs 9-2/9-4/10-2, approximate):
+    //   red CELL aim points       ~(49.5, -11) audience side, ~(79.5, -11) far side
+    //   field center line         X = 64.5 (less = audience half, more = far half)
+    //   red side of the field     Y >= -13.7 (more negative = toward blue side, G402)
+    //   HIVE frame base           X 44..85, Y -49..1 (drive around it on the LEFT, Y > ~10)
+    //   red-wall FLOWER           robot center ~(40.5, 36) heading 90 (turned left)
+    //   far-wall FLOWER           robot center ~(124.5, 0) heading 0 (straight ahead)
+    //   red LOADING ZONE (park)   X 88.5..112.5, Y 37..48
+    // FLOWER examples assume the intake is on the FRONT; change them if it isn't.
     //
     // A "shot" pose is where a SHOOTING DRIVE ENDS. The robot fires while driving there; if balls
     // are left when it arrives, it stops there and finishes firing.
     // Give shot poses a heading roughly TOWARD the CELL so the turret stays near its center:
-    // e.g. far-half FAR shots face ~270-315 (toward the audience/HIVE), not 90. INIT refuses a
-    // shot pose that needs more than 150 deg of turret.
+    // e.g. far-half FAR shots ~180-225 here (facing back toward the audience/HIVE), not 0.
+    // INIT refuses a shot pose that needs more than 150 deg of turret.
 
-    // Start comes from Field.RED_START (shared with TeleOp/ShotTuner) - edit it there.
-    // Currently (48, 7.5, 90 deg): back against the audience wall, ~48 in from the red CELL.
+    // Start = (0, 0, 0) in the numbers above. On the field it is Field.RED_START (shared with
+    // TeleOp/ShotTuner): (48, 7.5) facing 90, back against the audience wall, ~48 in from the CELL.
     private final Pose startPose        = Field.startPose(ALLIANCE);
 
-    // 1. PRELOAD: fired while driving start -> here. Must be Y < 72 (audience CELL is up at start).
+    // 1. PRELOAD: fired while driving start -> here. Must stay on the audience half (X < 64.5).
     //    Leaving it = startPose shoots standing still (what the 11/17 video tested).
     //    Pick a point a little toward flower 1 to shoot on the move.
     private final Pose preloadShotPose  = startPose;
@@ -79,14 +83,15 @@ public class RedAuto extends OpMode {
     // 6. SHOT 3: fired while driving flower2End -> here, at SHOT_3_CELL.
     private final Pose finalShotPose    = point(UNSET, UNSET, UNSET);
 
-    // 7. PARK: must be at least partly in the red LOADING ZONE (x 0..11, y 96..120) for 5 pts.
+    // 7. PARK: must be at least partly in the red LOADING ZONE (X 88.5..112.5, Y 37..48) for 5 pts.
     private final Pose parkPose         = point(UNSET, UNSET, UNSET);
 
     // Which red CELL each later volley aims at. Red starts with the AUDIENCE CELL up. When enough
     // balls land in the up CELL the HIVE TIPS (20 pts) and the OTHER CELL comes up. FAR assumes the
     // preload tipped it. If shot 2 also tips it, the AUDIENCE CELL is up again for shot 3: then set
-    // SHOT_3_CELL = AUDIENCE and put finalShotPose at Y < 72. The robot cannot sense a tip.
-    // FAR needs the shot pose at Y > 72, AUDIENCE needs Y < 72 (the CELL opens away from center).
+    // SHOT_3_CELL = AUDIENCE and put finalShotPose on the audience half. The robot cannot sense
+    // a tip. FAR needs the shot pose on the far half (X > 64.5 here), AUDIENCE the audience half
+    // (X < 64.5) - the CELL opens away from the field center.
     private static final Field.CellSide SHOT_2_CELL = Field.CellSide.FAR;
     private static final Field.CellSide SHOT_3_CELL = Field.CellSide.FAR;
     // ======================= END OF COORDINATE BLOCK ========================
@@ -491,14 +496,17 @@ public class RedAuto extends OpMode {
     private String validateCoordinates() {
         if (!validPoint(startPose)) return "startPose needs finite X, Y and heading inside the field";
         for (Step step : steps) {
-            if (!validPoint(step.target)) return step.name + " needs finite X, Y and heading inside the field";
+            if (!validPoint(step.target)) {
+                return step.name + " is not set, or lands outside the field (numbers are measured "
+                        + "from the start: +X forward, +Y left)";
+            }
             if (step.target.x() > Field.CENTER - ROBOT_HALF_DIAGONAL_IN) {
-                return step.name + ": X must be <= " + (Field.CENTER - ROBOT_HALF_DIAGONAL_IN)
-                        + " so the robot stays on the red side (G402)";
+                return step.name + " is too close to / past the field center: the robot must stay on "
+                        + "the red side (G402). Move it LEFT (more +Y) in start-relative numbers";
             }
             if (step.action == Action.SHOOT_DRIVE && !Field.isOnOpeningSide(step.target, step.cell)) {
-                return step.name + ": a " + step.cell + " shot must end at Y "
-                        + (step.cell == Field.CellSide.FAR ? "> 72" : "< 72");
+                return step.name + ": a " + step.cell + " shot must end on the "
+                        + (step.cell == Field.CellSide.FAR ? "far" : "audience") + " half of the field";
             }
             if (step.action == Action.SHOOT_DRIVE) {
                 double turretDeg = standingTurretAngleDeg(step.target, step.cell);
@@ -512,7 +520,8 @@ public class RedAuto extends OpMode {
         if (parkPose.x() - ROBOT_HALF_WIDTH_IN >= LOADING_ZONE_DEPTH_IN
                 || parkPose.y() + ROBOT_HALF_WIDTH_IN <= LOADING_ZONE_MIN_Y
                 || parkPose.y() - ROBOT_HALF_WIDTH_IN >= LOADING_ZONE_MAX_Y) {
-            return "parkPose must put the robot partly in the red LOADING ZONE (x < 18, y 89..127)";
+            return "parkPose must put the robot partly in the red LOADING ZONE (field x 0..11, "
+                    + "y 96..120; see the start-relative numbers in the coordinate block)";
         }
         if (Math.hypot(parkPose.x() - finalShotPose.x(), parkPose.y() - finalShotPose.y())
                 <= POSITION_TOLERANCE_IN * 2.0) {
@@ -534,8 +543,9 @@ public class RedAuto extends OpMode {
                 && pose.y() >= 0 && pose.y() <= Field.SIZE;
     }
 
+    /** Start-relative (X forward, Y left, heading degrees from the start) -> field pose. */
     private static Pose point(double x, double y, double headingDegrees) {
-        return new Pose(x, y, Math.toRadians(headingDegrees));
+        return Field.redStartToField(new Pose(x, y, Math.toRadians(headingDegrees)));
     }
 
     private static Step drive(String name, Pose target) {
