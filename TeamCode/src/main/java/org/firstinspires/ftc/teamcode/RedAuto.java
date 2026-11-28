@@ -75,10 +75,8 @@ public class RedAuto extends OpMode {
     // which must be where the robot really starts on the field for the shots to aim right.
     private final Pose startPose        = new Pose(0, 0, 0);
 
-    // 1. PRELOAD: fired while driving start -> here. Must stay on the audience half (X < 64.5).
-    //    Leaving it = startPose shoots standing still (what the 11/17 video tested).
-    //    Pick a point a little toward flower 1 to shoot on the move.
-    private final Pose preloadShotPose  = startPose;
+    // 1. PRELOAD: fired RIGHT WHERE THE ROBOT STARTS (0, 0, 0), as soon as the shooter is spun
+    //    up. No position checks: wherever you place the robot is the right spot.
 
     // 2. FLOWER 1:
     //    flower1EntryPose = BEFORE the FLOWER: just in front of it, intake lined up, not touching.
@@ -140,7 +138,8 @@ public class RedAuto extends OpMode {
     private static final double INTAKE_SPEED_IN_PER_SEC = 12.0;
     // AUTO is 30 s. From this time on, whatever is happening, drive straight to park.
     private static final double GO_PARK_BY_SECONDS = 26.0;
-    private static final double READY_SETTLE_SECONDS = 0.08;
+    // Longest a shot waits for the flywheels before feeding anyway ("shoot no matter what").
+    private static final double SPINUP_MAX_SECONDS = 1.5;
     private static final double ARRIVAL_SETTLE_SECONDS = 0.15;
     private static final double DRIVE_TIMEOUT_SECONDS = 6.0;
     private static final double SHOOT_TIMEOUT_SECONDS = 6.0;
@@ -191,7 +190,7 @@ public class RedAuto extends OpMode {
      * DRIVE: travel. INTAKE_DRIVE: creep into a FLOWER with the intake on, then keep intaking.
      * SHOOT_DRIVE: fire while driving. PARK: final drive into the LOADING ZONE.
      */
-    private enum Action { DRIVE, INTAKE_DRIVE, SHOOT_DRIVE, PARK }
+    private enum Action { DRIVE, INTAKE_DRIVE, SHOOT_HERE, SHOOT_DRIVE, PARK }
 
     private static final class Step {
         final String name;
@@ -212,7 +211,7 @@ public class RedAuto extends OpMode {
     /** The complete route, in order. The last step must be the PARK step. */
     private void buildRoutine() {
         steps = new Step[] {
-                shootDrive("Shoot preload on the move", preloadShotPose,
+                new Step("Shoot preload at the start", Action.SHOOT_HERE, startPose,
                         Field.startingUpCell(ALLIANCE), PRELOAD_FEED_SECONDS),
                 drive("Approach flower 1", flower1EntryPose),
                 collect("Intake from flower 1", flower1EndPose),
@@ -351,7 +350,10 @@ public class RedAuto extends OpMode {
         if (aimCell == null) shooter.stop();
 
         Pose from = follower.pose();
-        if (Math.hypot(from.x() - step.target.x(), from.y() - step.target.y()) < 0.01) {
+        if (step.action == Action.SHOOT_HERE) {
+            // Preload: stay exactly where the robot is. Wherever it was placed is the right spot.
+            follower.hold(from);
+        } else if (Math.hypot(from.x() - step.target.x(), from.y() - step.target.y()) < 0.01) {
             // Shooting at START, repeated positions, and in-place heading changes.
             follower.hold(step.target);
         } else if (step.action == Action.INTAKE_DRIVE) {
@@ -400,7 +402,9 @@ public class RedAuto extends OpMode {
 
     private Field.CellSide nextShotCell() {
         for (int i = stepIndex; i < steps.length; i++) {
-            if (steps[i].action == Action.SHOOT_DRIVE) return steps[i].cell;
+            if (steps[i].action == Action.SHOOT_DRIVE || steps[i].action == Action.SHOOT_HERE) {
+                return steps[i].cell;
+            }
         }
         return null;
     }
@@ -412,6 +416,7 @@ public class RedAuto extends OpMode {
             case INTAKE_DRIVE:
                 updateIntake(step, now, elapsed);
                 return;
+            case SHOOT_HERE:
             case SHOOT_DRIVE:
                 updateShot(step, now, dt, elapsed);
                 return;
@@ -420,19 +425,14 @@ public class RedAuto extends OpMode {
         }
     }
 
+    /**
+     * A drive is done as soon as Pedro says the path is finished (its own end checks), or after
+     * DRIVE_TIMEOUT_SECONDS. Either way the auto just carries on to the next point from wherever
+     * the robot actually is - it never waits to be exactly on a point.
+     */
     private void updateDrive(Step step, long now, double elapsed) {
-        if (!follower.isBusy() && atRestAt(step.target)) {
-            if (settledSinceNs == 0) settledSinceNs = now;
-            if ((now - settledSinceNs) / 1e9 >= ARRIVAL_SETTLE_SECONDS) {
-                advance(now);
-                return;
-            }
-        } else {
-            settledSinceNs = 0;
-        }
-        if (elapsed >= DRIVE_TIMEOUT_SECONDS) {
-            if (step.action == Action.PARK) finish("STOPPED: could not reach park (check parkPose)");
-            else goPark(now, "Drive timeout at " + step.name);
+        if (!follower.isBusy() || elapsed >= DRIVE_TIMEOUT_SECONDS) {
+            advance(now);
         }
     }
 
@@ -463,21 +463,13 @@ public class RedAuto extends OpMode {
             skipToNextShotOrPark(now, "Shot timeout at " + step.name);
             return;
         }
-        boolean ready = localization.isReady()
-                && speed() <= SHOOT_MAX_SPEED_IN_PER_SEC
-                && turret.isOnTarget() && shooter.readyToShoot()
-                && Field.isOnOpeningSide(toField(follower.pose()), step.cell);
-        if (!ready) {
-            readySinceNs = 0;
-            feeding = false;
-            feedOff();
-        } else {
-            if (readySinceNs == 0) readySinceNs = now;
-            if ((now - readySinceNs) / 1e9 >= READY_SETTLE_SECONDS) {
-                transferMotor.setPower(TRANSFER_FEED_POWER);
-                intakeMotor.setPower(INTAKE_POWER);
-                feeding = true;
-            }
+        // Shoot no matter what: the only wait is for the flywheels to reach speed (capped at
+        // SPINUP_MAX_SECONDS). No position, turret or field checks. Once feeding starts it keeps
+        // feeding, like holding A in TeleOp, until the volley's feed time is done.
+        if (!feeding && (shooter.readyToShoot() || elapsed >= SPINUP_MAX_SECONDS)) {
+            transferMotor.setPower(TRANSFER_FEED_POWER);
+            intakeMotor.setPower(INTAKE_POWER);
+            feeding = true;
         }
     }
 

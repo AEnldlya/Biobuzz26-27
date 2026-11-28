@@ -43,11 +43,10 @@ public class RedAutoPoseFinder extends OpMode {
 
     /** Same names and order as RedAuto's coordinate block. */
     private static final String[] NAMES = {
-            "preloadShotPose", "flower1EntryPose", "flower1EndPose", "crossingNearPose",
+            "flower1EntryPose", "flower1EndPose", "crossingNearPose",
             "crossingFarPose", "farShotPose", "flower2EntryPose", "flower2EndPose",
             "finalShotPose", "parkPose"};
     private static final String[] HINTS = {
-            "end of preload shot drive: X -1.5..15, Y -13.5..9",
             "just in front of the red-wall FLOWER",
             "intake at the FLOWER's bottom opening",
             "first point between red wall and HIVE frame",
@@ -59,7 +58,7 @@ public class RedAutoPoseFinder extends OpMode {
             "partly in the red LOADING ZONE"};
     /** CELL for the shot poses (null = not a shot). Matches RedAuto defaults. */
     private static final Field.CellSide[] SHOT_CELL = {
-            Field.CellSide.AUDIENCE, null, null, null, null, Field.CellSide.FAR,
+            null, null, null, null, Field.CellSide.FAR,
             null, null, Field.CellSide.FAR, null};
 
     private Hubs hubs;
