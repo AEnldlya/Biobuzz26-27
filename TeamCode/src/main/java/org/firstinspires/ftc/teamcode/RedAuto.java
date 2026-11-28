@@ -294,6 +294,7 @@ public class RedAuto extends OpMode {
             addTelemetry();
             return;
         }
+        Constants.applyTuning();
         hubs.clearCache();
         follower.update();
         long now = nowNanos();
