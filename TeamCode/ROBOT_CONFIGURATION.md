@@ -50,8 +50,24 @@ Configure these names in the Robot Controller configuration:
 | `rotateServo2` | Axon servo | Second transfer rotation servo in TeleOp Scrimage and motor test |
 | `blockServo` | Servo | Blocker / claw subsystem |
 | `aimServo` | Servo | Shooter aim |
+| `dropdownServo` | Positional servo | Adjustable dropdown in Motor Control; A/B presets in TeleOp Scrimage |
 | `pinpoint` | GoBilda Pinpoint | Odometry / heading |
 | `limelight` | Limelight 3A | AprilTag targeting and far-zone ball lane selection |
+
+## Motor Control dropdown servo
+
+- Configure a positional servo named exactly `dropdownServo` on the Robot Controller.
+- In **Biobuzz Motor Control**, hold **Gamepad 1 left stick right/left** to increase/decrease its position by **0.01** immediately, then every **200 ms** while held past the stick deadzone.
+- Positions are bounded to **0.00-1.00**. Releasing the stick holds the last command.
+- INIT reads the previous command without moving the dropdown. Telemetry displays the commanded position, not physical position feedback.
+- Left stick up/down still controls `aimServo`; diagonal movement can adjust both servos.
+
+## TeleOp Scrimage dropdown presets
+
+- **Gamepad 1 left bumper** selects **A = 0.40**; **right bumper** selects **B = 0.60**.
+- These are temporary placeholders, not measured mechanism positions. Tune with Motor Control, then edit `DROPDOWN_POSITION_A` and `DROPDOWN_POSITION_B` near the top of `TeleOpScrimage.java`.
+- The selected position is held after release. A simultaneous press of both bumpers is ignored. INIT preserves the previous command.
+- Telemetry displays the commanded position and both preset values.
 
 ## Legacy motor-driven turret notes (other OpModes)
 

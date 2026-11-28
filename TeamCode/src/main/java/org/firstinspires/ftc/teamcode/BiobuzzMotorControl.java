@@ -21,6 +21,8 @@ public class BiobuzzMotorControl extends OpMode {
     private static final long BLOCKER_STEP_INTERVAL_NS = 250_000_000L;
     private static final double AIM_STEP = 0.01;
     private static final long AIM_STEP_INTERVAL_NS = 200_000_000L;
+    private static final double DROPDOWN_STEP = 0.01;
+    private static final long DROPDOWN_STEP_INTERVAL_NS = 200_000_000L;
     private static final long ENCODER_TIMEOUT_NS = 1_000_000_000L;
     // Axon servos default to a 355 degree range across positions 0.0 to 1.0.
     private static final double AXON_RANGE_DEGREES = 355.0;
@@ -34,6 +36,7 @@ public class BiobuzzMotorControl extends OpMode {
     private Servo blockServo;
     private Servo rotateServo2;
     private Servo aimServo;
+    private Servo dropdownServo;
     private double feedPower = 0.0;
     private int shooterRpm = 3600;
     private boolean previousLeftStickButton;
@@ -47,6 +50,9 @@ public class BiobuzzMotorControl extends OpMode {
     private double aimPosition;
     private int aimStickDirection;
     private long lastAimStepNs;
+    private double dropdownPosition;
+    private int dropdownStickDirection;
+    private long lastDropdownStepNs;
 
     @Override
     public void init() {
@@ -57,6 +63,11 @@ public class BiobuzzMotorControl extends OpMode {
         blockServo = hardwareMap.get(Servo.class, "blockServo");
         rotateServo2 = hardwareMap.get(Servo.class, "rotateServo2");
         aimServo = hardwareMap.get(Servo.class, "aimServo");
+        dropdownServo = hardwareMap.get(Servo.class, "dropdownServo");
+        // Read the last command without moving the dropdown during INIT.
+        dropdownPosition = dropdownServo.getPosition();
+        if (!Double.isFinite(dropdownPosition)) dropdownPosition = 0.5;
+        dropdownPosition = Math.max(0.0, Math.min(1.0, dropdownPosition));
         // Keep the last commanded aim position until the driver adjusts it.
         aimPosition = aimServo.getPosition();
         if (Double.isNaN(aimPosition) || Double.isInfinite(aimPosition)) {
@@ -86,6 +97,8 @@ public class BiobuzzMotorControl extends OpMode {
         telemetry.addLine("D-pad up/down: +/- 100 RPM; right/left: +/- 10 RPM");
         telemetry.addLine("Click right/left stick: +/- 1 RPM (one step per press)");
         telemetry.addLine("Hold left stick up/down: aimServo +/- 0.01 per step");
+        telemetry.addLine("Hold left stick right/left: dropdownServo +/- 0.01 per step");
+        telemetry.addData("Dropdown servo command (0 to 1)", "%.2f", dropdownPosition);
         telemetry.addLine("Hold right stick up/down: blocker servo +/- 0.1 per step");
         telemetry.addLine("Right/left bumper: rotateServo2 +/- 10 degrees (0 to 160)");
         goalDistance = new RedGoalDistance(hardwareMap);
@@ -99,6 +112,7 @@ public class BiobuzzMotorControl extends OpMode {
     @Override
     public void init_loop() {
         goalDistance.update(gamepad1.startWasPressed());
+        telemetry.addData("Dropdown servo command (0 to 1)", "%.2f", dropdownPosition);
         goalDistance.addTelemetry(telemetry);
         servoTurret.addTelemetry(telemetry);
         telemetry.update();
@@ -183,6 +197,17 @@ public class BiobuzzMotorControl extends OpMode {
         }
         aimStickDirection = aimDirection;
 
+        int dropdownDirection = gamepad1.left_stick_x > STICK_THRESHOLD ? 1
+                : gamepad1.left_stick_x < -STICK_THRESHOLD ? -1 : 0;
+        if (dropdownDirection != 0 && (dropdownDirection != dropdownStickDirection
+                || nowNs - lastDropdownStepNs >= DROPDOWN_STEP_INTERVAL_NS)) {
+            dropdownPosition = Math.max(0.0, Math.min(1.0,
+                    dropdownPosition + dropdownDirection * DROPDOWN_STEP));
+            dropdownServo.setPosition(dropdownPosition);
+            lastDropdownStepNs = nowNs;
+        }
+        dropdownStickDirection = dropdownDirection;
+
         if (gamepad1.rightBumperWasPressed()) {
             setRotateServo2Degrees(rotateServo2Degrees + AXON_STEP_DEGREES);
         }
@@ -198,8 +223,10 @@ public class BiobuzzMotorControl extends OpMode {
         telemetry.addData("Encoder status", encoderFault
                 ? "STOPPED: check both encoders; release triggers to reset" : "Monitoring");
         telemetry.addData("Aim servo position (0 to 1)", "%.2f", aimPosition);
+        telemetry.addData("Dropdown servo command (0 to 1)", "%.2f", dropdownPosition);
         telemetry.addLine("RPM: D-pad up/down 100, right/left 10, stick clicks right/left 1");
         telemetry.addLine("Aim: left stick up/down; blocker: right stick; rotation: bumpers");
+        telemetry.addLine("Dropdown: left stick right/left (+/- 0.01)");
         telemetry.addData("Blocker servo position", "%.2f", blockerPosition);
         telemetry.addData("Rotate servo 2 degrees", "%.0f", rotateServo2Degrees);
         goalDistance.addTelemetry(telemetry);

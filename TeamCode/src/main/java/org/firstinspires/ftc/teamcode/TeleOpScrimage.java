@@ -31,6 +31,9 @@ public class TeleOpScrimage extends OpMode {
     private static final long SHOOTER_SETTLE_NS = 150_000_000L;
     private static final long SHOOTER_NO_FEEDBACK_NS = 800_000_000L;
     private static final double BLOCKER_INTAKE_POSITION = 0.8;
+    // PLACEHOLDERS: replace with positions measured in Biobuzz Motor Control.
+    private static final double DROPDOWN_POSITION_A = 0.0; // Gamepad 1 left bumper
+    private static final double DROPDOWN_POSITION_B = 0.83; // Gamepad 1 right bumper
     // Match the Axon angle conversion used by BiobuzzMotorControl.
     private static final double AXON_RANGE_DEGREES = 355.0;
     private static final double TRANSFER_SERVO_REST_DEGREES = 100;
@@ -52,6 +55,8 @@ public class TeleOpScrimage extends OpMode {
     private Servo rotateServo2;
     private Servo rotateServo1;
     private Servo aimServo;
+    private Servo dropdownServo;
+    private double dropdownPosition;
     private final TeleOpShotRegression shotSettings = new TeleOpShotRegression();
     private double lastAimPosition = Double.NaN;
 
@@ -89,6 +94,11 @@ public class TeleOpScrimage extends OpMode {
         rotateServo2 = hardwareMap.get(Servo.class, "rotateServo2");
         rotateServo1 = hardwareMap.get(Servo.class, "rotateServo1");
         aimServo = hardwareMap.get(Servo.class, "aimServo");
+        dropdownServo = hardwareMap.get(Servo.class, "dropdownServo");
+        // Preserve the previous command during INIT; move only on a bumper press.
+        dropdownPosition = dropdownServo.getPosition();
+        if (!Double.isFinite(dropdownPosition)) dropdownPosition = 0.5;
+        dropdownPosition = Math.max(0.0, Math.min(1.0, dropdownPosition));
 
         // Match the drive motor directions in pedro/Constants.java.
         frontLeftMotor.setDirection(DcMotorSimple.Direction.FORWARD);
@@ -119,6 +129,8 @@ public class TeleOpScrimage extends OpMode {
         telemetry.addLine("Hold A: run transfer immediately at full power, regardless of shooter speed");
         telemetry.addLine("Y toggles shooter; pivot approach sets RPM + aimServo; D-pad right/left trims +/- 60 RPM");
         telemetry.addLine("Gamepad 1 B: raise transfer servos for 2 seconds, then return to rest");
+        telemetry.addData("Dropdown presets: LB / RB", "A %.2f / B %.2f (temporary)",
+                DROPDOWN_POSITION_A, DROPDOWN_POSITION_B);
         goalDistance = new RedGoalDistance(hardwareMap);
         servoTurret = new ServoTurret(hardwareMap);
         telemetry.addLine("Turret centered at 0.5 / 0.5; START enables nearest-red-cell auto aim. Back pauses.");
@@ -133,6 +145,7 @@ public class TeleOpScrimage extends OpMode {
         goalDistance.update(gamepad1.startWasPressed());
         updateShotSettings();
         addShotTelemetry();
+        telemetry.addData("Dropdown servo command", "%.2f", dropdownPosition);
         goalDistance.addTelemetry(telemetry);
         servoTurret.addTelemetry(telemetry);
         telemetry.update();
@@ -158,6 +171,7 @@ public class TeleOpScrimage extends OpMode {
         backRightMotor.setPower(backRight / scale);
 
         updateShooter(System.nanoTime());
+        updateDropdown();
 
         // Left trigger takes priority if both triggers are pressed.
         if (gamepad1.left_trigger > TRIGGER_THRESHOLD) {
@@ -165,7 +179,7 @@ public class TeleOpScrimage extends OpMode {
             transferMotor.setPower(0);
             intakeMotor.setPower(0);
         } else if (gamepad1.right_trigger > TRIGGER_THRESHOLD) {
-           intakeMotor.setPower(-1);
+           intakeMotor.setPower(-0.66);
         }
         updateTransfer();
         //blockServo.setPosition(BLOCKER_INTAKE_POSITION);
@@ -179,6 +193,9 @@ public class TeleOpScrimage extends OpMode {
       //  telemetry.addData("Feed mode", shooting ? "shoot: -1.0 / -1.0"
              //   : intakeRunning ? "intake: -1.0 / -0.2" : "stopped");
         telemetry.addData("Blocker position", BLOCKER_INTAKE_POSITION);
+        telemetry.addData("Dropdown servo command", "%.2f", dropdownPosition);
+        telemetry.addData("Dropdown presets: LB / RB", "A %.2f / B %.2f (temporary)",
+                DROPDOWN_POSITION_A, DROPDOWN_POSITION_B);
         telemetry.addData("Rotate servo 2", "%.0f deg",
                 transferRaised ? TRANSFER_SERVO_MOVED_DEGREES : TRANSFER_SERVO_REST_DEGREES);
         telemetry.addData("Rotate servo 1", "%.0f deg",
@@ -346,6 +363,16 @@ public class TeleOpScrimage extends OpMode {
         }
 
         void reset() { boosting = false; }
+    }
+
+    private void updateDropdown() {
+        boolean selectA = gamepad1.leftBumperWasPressed();
+        boolean selectB = gamepad1.rightBumperWasPressed();
+        // A simultaneous press is ignored; otherwise hold the selected position until changed.
+        if (selectA == selectB) return;
+        dropdownPosition = Math.max(0.0, Math.min(1.0,
+                selectA ? DROPDOWN_POSITION_A : DROPDOWN_POSITION_B));
+        dropdownServo.setPosition(dropdownPosition);
     }
 
     private void updateTransfer() {
