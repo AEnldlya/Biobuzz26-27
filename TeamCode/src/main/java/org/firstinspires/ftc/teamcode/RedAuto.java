@@ -84,25 +84,25 @@ public class RedAuto extends OpMode {
     //    The dropdown goes down (0.83) on the way to the entry; then the robot creeps entry -> end
     //    with the intake ON and keeps intaking FLOWER_INTAKE_SECONDS so all 4 POLLEN drop out.
     //    The dropdown comes back up (0.0) when the pickup is done.
-    private final Pose flower1EntryPose = point(-16, -7.4, 90);
-    private final Pose flower1EndPose   = point(-16, 0.6, 90);
+    private final Pose flower1EntryPose = point(8.3, -4, 180);
+    private final Pose flower1EndPose   = point(-.5, -3, 180);
 
     // 3. CROSS THE FIELD between the red wall and the HIVE frame (straight lines between points).
-    private final Pose crossingNearPose = point(-12.4, -62.9, 90);
-    private final Pose crossingFarPose  = point(-11, -3.6, 90);
+    private final Pose crossingNearPose = point(31.1, -.02, 180);
+    private final Pose crossingFarPose  = point(75, 7.9, 180);
 
     // 4. SHOT 2: fired while driving crossingFar -> here, at SHOT_2_CELL.
-    private final Pose farShotPose      = point(-11, -3.6, 90);
+    private final Pose farShotPose      = point(95.8, 15.2, 180);
 
     // 5. FLOWER 2: same as flower 1 (entry = BEFORE the FLOWER, end = AT its bottom opening).
-    private final Pose flower2EntryPose = point(-25, -111.5, 270);
-    private final Pose flower2EndPose   = point(-25,-119 , 270);
+    private final Pose flower2EntryPose = point(105, 7.3, 0);
+    private final Pose flower2EndPose   = point(115, 7.3 , 0);
 
     // 6. SHOT 3: fired while driving flower2End -> here, at SHOT_3_CELL.
-    private final Pose finalShotPose    = point(-24.5, -113, 270);
+    private final Pose finalShotPose    = point(105, 7.3, 0);
 
     // 7. PARK: must be at least partly in the red LOADING ZONE (X 88.5..112.5, Y 37..48) for 5 pts.
-    private final Pose parkPose         = point(18, -97.2, 180);
+    private final Pose parkPose         = point(100, 28, 0);
 
     // Which red CELL each later volley aims at. Red starts with the AUDIENCE CELL up. When enough
     // balls land in the up CELL the HIVE TIPS (20 pts) and the OTHER CELL comes up. FAR assumes the
