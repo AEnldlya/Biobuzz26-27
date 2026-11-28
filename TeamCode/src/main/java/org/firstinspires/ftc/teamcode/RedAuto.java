@@ -6,6 +6,7 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.hardware.DcMotor;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
@@ -15,8 +16,12 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *   shoot on the move -> pull 4 POLLEN from flower 2 -> shoot on the move -> PARK in LOADING ZONE.
  *
  * The ONLY thing to edit is the coordinate block. Every path, intake, aim and shot is automatic.
- * Shooting while moving uses the turret's lead compensation (Turret.LEAD_GAIN and
- * ShotTable.TIME_OF_FLIGHT_S) and the movement-compensated distance for shooter RPM/hood.
+ *
+ * Mechanisms are the ones TeleOp Scrimage uses (the working robot): the two Axon turret servos
+ * (ServoTurret / ServoTurretAim), the dual shooter with its controller and TeleOpShotRegression
+ * RPM + aimServo (ScrimageShooter), intakeMotor at -0.66 and transferMotor at 1.0 to feed.
+ * Shooting while moving: the turret and the shot fit aim at where the CELL will be relative to
+ * the robot when the ball lands (ShotTable.TIME_OF_FLIGHT_S, measured ~1.0 s).
  *
  * Rules this follows (BIOBUZZ Competition Manual TU11):
  *   G402  stay on the red side (x < 72) for all of AUTO.
@@ -25,7 +30,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *   10.5.4 PARK = at least partially in your LOADING ZONE at the end of AUTO (5 pts);
  *          LEAVE = not touching the wall (3 pts).
  */
-@Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "Biobuzz TeleOp")
+@Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "TeleOp Scrimage")
 public class RedAuto extends OpMode {
     private static final Alliance ALLIANCE = Alliance.RED;
     private static final double UNSET = Double.NaN;
@@ -52,7 +57,13 @@ public class RedAuto extends OpMode {
     // are left when it arrives, it stops there and finishes firing.
     // Give shot poses a heading roughly TOWARD the CELL so the turret stays near its center:
     // e.g. far-half FAR shots ~180-225 here (facing back toward the audience/HIVE), not 0.
-    // INIT refuses a shot pose that needs more than 150 deg of turret.
+    // INIT refuses a shot pose that needs more than ~146 deg of turret.
+    //
+    // SHOT ZONES: the TeleOp shot calibration only covers ~39-53 in from the CELL at -23..+36 deg
+    // approach, so each shot pose (where leftover balls are fired standing) must END inside:
+    //   preload / AUDIENCE CELL   X -1.5..15,   Y -13.5..9   (the start is inside)
+    //   shots 2-3 / FAR CELL      X 117..133.5, Y -13.5..9   (the far-wall FLOWER spot is inside)
+    // INIT refuses a shot pose outside its zone. The Pose Finder warns about it live.
 
     // Start = (0, 0, 0) in the numbers above. On the field it is Field.RED_START (shared with
     // TeleOp/ShotTuner): (48, 7.5) facing 90, back against the audience wall, ~48 in from the CELL.
@@ -96,7 +107,12 @@ public class RedAuto extends OpMode {
     private static final Field.CellSide SHOT_3_CELL = Field.CellSide.FAR;
     // ======================= END OF COORDINATE BLOCK ========================
 
-    // Tuning (not coordinates). Feed times are FEED-ON time; Claw has no ball counter.
+    // Same powers as TeleOp Scrimage: right trigger intake -0.66, A button transfer 1.0.
+    // Feeding runs both (in TeleOp the intake is normally still on while A feeds).
+    private static final double INTAKE_POWER = -0.66;
+    private static final double TRANSFER_FEED_POWER = 1.0;
+
+    // Tuning (not coordinates). Feed times are FEED-ON time; there is no ball counter.
     // Each volley is 4 balls (4 preloads, 4 POLLEN per FLOWER, G407 max 4).
     // 11/17 video: the balls left the shooter within ~0.5 s of each other from 48 in.
     private static final int BALLS_PER_VOLLEY = 4;
@@ -122,9 +138,9 @@ public class RedAuto extends OpMode {
     // whole robot on the red side at any heading (G402).
     private static final double ROBOT_HALF_DIAGONAL_IN = 10.3;
     private static final double ROBOT_HALF_WIDTH_IN = 7.0;
-    // Turret cable limit is +/-180 (Turret.MIN/MAX_ANGLE_DEG). Driving changes the aim by up to
-    // ~60 deg at 24 in/s (desktop check of TurretAim), so a shot must END needing <= 150 deg.
-    private static final double MAX_SHOT_TURRET_DEG = 150.0;
+    // Servo turret travel is about +/-156 deg (ServoTurretAim.MAX_ANGLE_DEG). A shot must END
+    // needing at most 10 deg less than that, so the turret is never pinned at its limit there.
+    private static final double MAX_SHOT_TURRET_DEG = ServoTurretAim.MAX_ANGLE_DEG - 10.0;
     private static final double LOADING_ZONE_DEPTH_IN = 11.0;
     private static final double LOADING_ZONE_MIN_Y = 96.0;
     private static final double LOADING_ZONE_MAX_Y = 120.0;
@@ -132,9 +148,11 @@ public class RedAuto extends OpMode {
     private Hubs hubs;
     private Follower follower;
     private FieldLocalizer localization;
-    private Claw claw;
-    private Shooter shooter;
-    private Turret turret;
+    private DcMotor intakeMotor;
+    private DcMotor transferMotor;
+    private ScrimageShooter shooter;
+    private ServoTurret turret;
+    private Field.CellSide aimCell;
     private Step[] steps;
     private int stepIndex;
     private boolean initialized;
@@ -203,23 +221,20 @@ public class RedAuto extends OpMode {
         }
 
         hubs = new Hubs(hardwareMap);
-        Battery battery = new Battery(hardwareMap);
         follower = Constants.create(hardwareMap);
         localization = (FieldLocalizer) follower.localizer;
         follower.setPose(startPose);
         follower.holdEnd.set(true);
-        claw = new Claw(hardwareMap);
-        claw.close();
-        claw.stop();
-        shooter = new Shooter(hardwareMap, battery);
+        // Same names/directions as TeleOp Scrimage (both left at the default FORWARD there).
+        intakeMotor = hardwareMap.get(DcMotor.class, "intakeMotor");
+        transferMotor = hardwareMap.get(DcMotor.class, "transferMotor");
+        feedOff();
+        shooter = new ScrimageShooter(hardwareMap);
+        // Centers both turret servos at 0.5 (shooter facing the robot's front), like TeleOp.
+        turret = new ServoTurret(hardwareMap);
         hubs.clearCache();
-        // Existing Turret requires its physical forward orientation at INIT.
-        turret = new Turret(hardwareMap, battery);
-        turret.setAlliance(ALLIANCE);
-        turret.setUpCell(Field.startingUpCell(ALLIANCE));
         initialized = true;
         status = "Ready when localization is ready; keep the robot still during INIT";
-        RobotState.save(ALLIANCE, null, turret);
     }
 
     @Override
@@ -227,7 +242,6 @@ public class RedAuto extends OpMode {
         if (initialized) {
             hubs.clearCache();
             follower.update();
-            saveRobotState();
         }
         addTelemetry();
     }
@@ -243,8 +257,6 @@ public class RedAuto extends OpMode {
         }
         // Shooter and turret stay live until the last shot so every shot starts already spun
         // up and aimed; only the CELL changes between shots.
-        turret.resetTracking();
-        turret.setMode(Turret.Mode.AUTO_AIM);
         shooter.setEnabled(true);
         running = true;
         stepIndex = 0;
@@ -273,18 +285,33 @@ public class RedAuto extends OpMode {
             goPark(now, "Out of time at " + steps[stepIndex].name);
         }
         if (running) {
-            turret.update(follower.pose(), follower.velocity());
-            shooter.setShotDistance(turret.getDistance(), 0.0);
-            shooter.update();
+            updateAimAndShooter();
             updateStep(now, dt);
         }
-        saveRobotState();
         addTelemetry();
     }
 
+    /**
+     * Turret and shot settings for the CELL of the current/next shot. Both aim at where the CELL
+     * will be relative to the robot when the ball lands (lead for shooting while moving).
+     */
+    private void updateAimAndShooter() {
+        if (aimCell == null) {
+            shooter.update(null, null, null);
+            return;
+        }
+        Pose pose = follower.pose();
+        com.pedropathing.math.Velocity velocity = follower.velocity();
+        Pose cell = Field.cellAimPoint(ALLIANCE, aimCell);
+        double flightTime = ShotTable.timeOfFlight(RedGoalDistance.distanceFromTurret(pose, cell));
+        if (!Double.isFinite(flightTime)) flightTime = 1.0;
+        turret.updateAuto(pose, velocity, cell, flightTime);
+        Pose leadCell = new Pose(cell.x() - velocity.vx * flightTime, cell.y() - velocity.vy * flightTime);
+        shooter.update(pose, leadCell, aimCell);
+    }
+
     private void enterStep(long now) {
-        claw.close();
-        claw.stop();
+        feedOff();
         feeding = false;
         feedElapsedSeconds = 0.0;
         settledSinceNs = 0;
@@ -295,15 +322,9 @@ public class RedAuto extends OpMode {
         if (!parkingEarly) status = step.name;
 
         // Aim at the CELL of the current/next shot so the turret is pre-aimed on arrival.
-        Field.CellSide nextCell = nextShotCell();
-        if (nextCell == null) {
-            // No shots left: stop spinning the shooter and turret.
-            shooter.stop();
-            turret.stop();
-        } else if (nextCell != turret.getUpCell()) {
-            turret.setUpCell(nextCell);
-            turret.resetTracking();
-        }
+        aimCell = nextShotCell();
+        // No shots left: stop the shooter (the turret servos just hold their last position).
+        if (aimCell == null) shooter.stop();
 
         Pose from = follower.pose();
         if (Math.hypot(from.x() - step.target.x(), from.y() - step.target.y()) < 0.01) {
@@ -318,7 +339,13 @@ public class RedAuto extends OpMode {
         } else {
             follower.follow(line(from, step.target).linear(from, step.target));
         }
-        if (step.action == Action.INTAKE_DRIVE) claw.run();
+        if (step.action == Action.INTAKE_DRIVE) intakeMotor.setPower(INTAKE_POWER);
+    }
+
+    /** Intake and transfer off (between steps, and whenever a shot is not ready). */
+    private void feedOff() {
+        if (intakeMotor != null) intakeMotor.setPower(0.0);
+        if (transferMotor != null) transferMotor.setPower(0.0);
     }
 
     private Field.CellSide nextShotCell() {
@@ -388,18 +415,17 @@ public class RedAuto extends OpMode {
         }
         boolean ready = localization.isReady()
                 && speed() <= SHOOT_MAX_SPEED_IN_PER_SEC
-                && turret.isOnTarget() && shooter.atSpeed()
+                && turret.isOnTarget() && shooter.readyToShoot()
                 && Field.isOnOpeningSide(follower.pose(), step.cell);
         if (!ready) {
             readySinceNs = 0;
             feeding = false;
-            claw.close();
-            claw.stop();
+            feedOff();
         } else {
             if (readySinceNs == 0) readySinceNs = now;
             if ((now - readySinceNs) / 1e9 >= READY_SETTLE_SECONDS) {
-                claw.feedForShot();
-                claw.release();
+                transferMotor.setPower(TRANSFER_FEED_POWER);
+                intakeMotor.setPower(INTAKE_POWER);
                 feeding = true;
             }
         }
@@ -420,8 +446,7 @@ public class RedAuto extends OpMode {
     }
 
     private void advance(long now) {
-        claw.close();
-        claw.stop();
+        feedOff();
         feeding = false;
         stepIndex++;
         if (stepIndex >= steps.length) finish(parkingEarly ? status + " -> parked" : "DONE: parked");
@@ -465,16 +490,8 @@ public class RedAuto extends OpMode {
             follower.stop();
             follower.drivetrain.stop();
         }
-        if (claw != null) {
-            claw.close();
-            claw.stop();
-        }
+        feedOff();
         if (shooter != null) shooter.stop();
-        if (turret != null) turret.stop();
-    }
-
-    private void saveRobotState() {
-        RobotState.save(ALLIANCE, localization.isReady() ? follower.pose() : null, turret);
     }
 
     private void addTelemetry() {
@@ -514,6 +531,12 @@ public class RedAuto extends OpMode {
                     return String.format("%s: turret would need %.0f deg (limit +/-%.0f). Turn the "
                             + "robot heading toward the CELL", step.name, turretDeg, MAX_SHOT_TURRET_DEG);
                 }
+                // Leftover balls are fired standing at the shot pose, so it must be inside the
+                // TeleOp shot calibration (distance and approach angle to the CELL).
+                String calibration = ScrimageShooter.calibrationProblem(step.target, step.cell);
+                if (calibration != null) {
+                    return step.name + " is outside the shot calibration: " + calibration;
+                }
             }
         }
         // PARK: at least partly inside the LOADING ZONE (x 0..11, y 96..120).
@@ -534,7 +557,7 @@ public class RedAuto extends OpMode {
     private static double standingTurretAngleDeg(Pose pose, Field.CellSide cell) {
         Pose aim = Field.cellAimPoint(ALLIANCE, cell);
         TurretAim.Solution s = TurretAim.solve(pose.x(), pose.y(), pose.heading(), 0, 0, 0,
-                aim.x(), aim.y(), Turret.PIVOT_FORWARD_IN, Turret.PIVOT_LEFT_IN, 0, 0, null);
+                aim.x(), aim.y(), ServoTurretAim.PIVOT_FORWARD_IN, ServoTurretAim.PIVOT_LEFT_IN, 0, 0, null);
         return s.valid ? s.angleDeg : Double.NaN;
     }
 

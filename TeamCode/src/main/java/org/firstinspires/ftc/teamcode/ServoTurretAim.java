@@ -46,6 +46,42 @@ public final class ServoTurretAim {
         return true;
     }
 
+    /**
+     * Same as update(), but aims where the CELL will be relative to the robot when a moving shot
+     * arrives (field velocity in in/s, omega in rad/s, flightTimeS from ShotTable). For autonomous
+     * shooting while driving; TeleOp keeps using the standing update() above.
+     */
+    public boolean updateMoving(boolean enabled, double x, double y, double headingRad,
+                                double vx, double vy, double omega,
+                                double goalX, double goalY, double flightTimeS, double dtSeconds) {
+        bearingDeg = reachableDeg = Double.NaN;
+        if (!enabled) {
+            status = Status.PAUSED;
+            return false;
+        }
+        TurretAim.Solution aim = TurretAim.solve(x, y, headingRad, vx, vy, omega,
+                goalX, goalY, PIVOT_FORWARD_IN, PIVOT_LEFT_IN, 0, 1.0, d -> flightTimeS);
+        if (!aim.valid || !Double.isFinite(dtSeconds) || dtSeconds <= 0) {
+            status = Status.INVALID_POSE;
+            return false;
+        }
+        bearingDeg = aim.angleDeg;
+        reachableDeg = TurretAim.reachableAngle(bearingDeg, commandDeg,
+                -MAX_ANGLE_DEG, MAX_ANGLE_DEG, WRAP_HYSTERESIS_DEG);
+        boolean limited = Math.abs(TurretAim.wrapDeg(reachableDeg - bearingDeg)) > 0.01;
+        status = limited ? Status.TRAVEL_LIMIT : Status.TRACKING;
+        double maxStep = MAX_COMMAND_RATE_DEG_PER_SEC * Math.min(dtSeconds, 0.05);
+        commandDeg += Math.max(-maxStep, Math.min(maxStep, reachableDeg - commandDeg));
+        commandDeg = Math.max(-MAX_ANGLE_DEG, Math.min(MAX_ANGLE_DEG, commandDeg));
+        return true;
+    }
+
+    /** Commanded angle has caught up with the aim (no feedback: the servo may still be moving). */
+    public boolean commandOnTarget(double toleranceDeg) {
+        return status == Status.TRACKING && Double.isFinite(reachableDeg)
+                && Math.abs(reachableDeg - commandDeg) <= toleranceDeg;
+    }
+
     public double servo1Position() { return clamp(NEUTRAL + commandDeg / TURRET_RANGE_DEG); }
     public double servo2Position() { return servo1Position(); }
     private static double clamp(double value) { return Math.max(0.0, Math.min(1.0, value)); }

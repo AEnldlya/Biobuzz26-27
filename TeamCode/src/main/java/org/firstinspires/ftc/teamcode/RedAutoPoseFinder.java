@@ -45,15 +45,15 @@ public class RedAutoPoseFinder extends OpMode {
             "crossingFarPose", "farShotPose", "flower2EntryPose", "flower2EndPose",
             "finalShotPose", "parkPose"};
     private static final String[] HINTS = {
-            "end of the preload shooting drive (audience half)",
+            "end of preload shot drive: X -1.5..15, Y -13.5..9",
             "just in front of the red-wall FLOWER",
             "intake at the FLOWER's bottom opening",
             "first point between red wall and HIVE frame",
             "second point, on the far half",
-            "end of shot 2 drive (far half for the FAR CELL)",
+            "end of shot 2 drive: X 117..133.5, Y -13.5..9",
             "just in front of the far-wall FLOWER",
             "intake at the FLOWER's bottom opening",
-            "end of shot 3 drive (far half for the FAR CELL)",
+            "end of shot 3 drive: X 117..133.5, Y -13.5..9",
             "partly in the red LOADING ZONE"};
     /** CELL for the shot poses (null = not a shot). Matches RedAuto defaults. */
     private static final Field.CellSide[] SHOT_CELL = {
@@ -189,10 +189,14 @@ public class RedAutoPoseFinder extends OpMode {
             }
             Pose aim = Field.cellAimPoint(Alliance.RED, cell);
             TurretAim.Solution s = TurretAim.solve(p.x(), p.y(), p.heading(), 0, 0, 0, aim.x(), aim.y(),
-                    Turret.PIVOT_FORWARD_IN, Turret.PIVOT_LEFT_IN, 0, 0, null);
-            if (s.valid && Math.abs(s.angleDeg) > 150) {
-                return String.format(Locale.US, "turret %.0f deg (> 150): face the robot more toward the CELL", s.angleDeg);
+                    ServoTurretAim.PIVOT_FORWARD_IN, ServoTurretAim.PIVOT_LEFT_IN, 0, 0, null);
+            double limit = ServoTurretAim.MAX_ANGLE_DEG - 10.0; // same as RedAuto
+            if (s.valid && Math.abs(s.angleDeg) > limit) {
+                return String.format(Locale.US, "turret %.0f deg (> %.0f): face the robot more toward the CELL",
+                        s.angleDeg, limit);
             }
+            String calibration = ScrimageShooter.calibrationProblem(p, cell);
+            if (calibration != null) return "outside the shot calibration: " + calibration;
         }
         if (NAMES[i].equals("parkPose") && (p.x() - 7 >= 11 || p.y() + 7 <= 96 || p.y() - 7 >= 120)) {
             return "not in the red LOADING ZONE";

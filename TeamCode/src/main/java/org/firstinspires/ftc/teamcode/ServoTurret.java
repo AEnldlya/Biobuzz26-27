@@ -55,6 +55,44 @@ public final class ServoTurret {
         }
     }
 
+    // Autonomous: Axon servos have no feedback, so "on target" = the command has been on the aim
+    // continuously for SETTLE_SECONDS, giving the servos time to physically arrive.
+    public static double ON_TARGET_DEG = 2.0;
+    public static double SETTLE_SECONDS = 0.25;
+    private long onTargetSinceNs;
+
+    /**
+     * Autonomous aim at a chosen CELL from the follower's pose and field velocity, with lead for
+     * shooting while moving. robot/velocity null = hold the last command (invalid localization).
+     */
+    public void updateAuto(Pose robot, com.pedropathing.math.Velocity velocity, Pose goal,
+                           double flightTimeS) {
+        long now = System.nanoTime();
+        double dt = (now - lastNs) / 1e9;
+        lastNs = now;
+        boolean valid = robot != null && velocity != null && goal != null;
+        boolean write = aim.updateMoving(enabled,
+                valid ? robot.x() : Double.NaN, valid ? robot.y() : Double.NaN,
+                valid ? robot.heading() : Double.NaN,
+                valid ? velocity.vx : Double.NaN, valid ? velocity.vy : Double.NaN,
+                valid ? velocity.omega : Double.NaN,
+                valid ? goal.x() : Double.NaN, valid ? goal.y() : Double.NaN, flightTimeS, dt);
+        if (write && Math.abs(aim.servo1Position() - lastPosition) > 0.0001) {
+            servo1.setPosition(aim.servo1Position());
+            servo2.setPosition(aim.servo2Position());
+            lastPosition = aim.servo1Position();
+        }
+        if (write && aim.commandOnTarget(ON_TARGET_DEG)) {
+            if (onTargetSinceNs == 0) onTargetSinceNs = now;
+        } else {
+            onTargetSinceNs = 0;
+        }
+    }
+
+    public boolean isOnTarget() {
+        return onTargetSinceNs != 0 && (System.nanoTime() - onTargetSinceNs) / 1e9 >= SETTLE_SECONDS;
+    }
+
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Turret auto aim", aim.status());
         telemetry.addData("Turret bearing / reachable / command", "%.1f / %.1f / %.1f deg CW",
