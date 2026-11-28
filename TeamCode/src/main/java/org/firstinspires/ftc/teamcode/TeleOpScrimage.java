@@ -33,11 +33,11 @@ public class TeleOpScrimage extends OpMode {
     // Dropdown endpoints; tune these positions in Biobuzz Motor Control.
     private static final double DROPDOWN_POSITION_A = 0.0; // Gamepad 1 left bumper
     private static final double DROPDOWN_POSITION_B = 0.83; // Gamepad 1 right bumper
-    // Ramp the dropdown instead of jumping 0 -> 0.83 in one command: a full-travel jump under
-    // load can stall/brown out the servo partway (it stopped at ~45 deg), while Motor Control's
-    // slow 0.01 steps reach the full range. Speed is in servo position per second, independent
-    // of loop time: 0.5 = full 0 -> 0.83 travel in ~1.7 s. Lower it if it still stops short.
-    private static final double DROPDOWN_SPEED_PER_SEC = 0.5;
+    // Time for a full 0 <-> 0.83 move. 0 = command the endpoint DIRECTLY on the bumper press
+    // (fastest; the servo's own speed is the only limit). An instant full-travel command stopped
+    // at ~45 deg once, likely a servo power/stall problem; if that happens again, try 0.3 here:
+    // a short ramp keeps the servo's error (and current draw) small but still finishes < 1 s.
+    private static final double DROPDOWN_FULL_TRAVEL_SECONDS = 0.0;
 
     private DcMotor frontLeftMotor;
     private DcMotor frontRightMotor;
@@ -384,10 +384,16 @@ public class TeleOpScrimage extends OpMode {
             lastDropdownStepNs = 0;
             return;
         }
+        if (DROPDOWN_FULL_TRAVEL_SECONDS <= 0.0) {
+            dropdownPosition = dropdownTargetPosition;
+            dropdownServo.setPosition(dropdownPosition);
+            return;
+        }
         // First step of a move uses one 20 ms tick; later steps use the real loop time (capped).
         double dt = lastDropdownStepNs == 0 ? 0.02
                 : Math.min(0.1, Math.max(0.0, (nowNs - lastDropdownStepNs) / 1e9));
-        double step = DROPDOWN_SPEED_PER_SEC * dt;
+        double speed = Math.abs(DROPDOWN_POSITION_B - DROPDOWN_POSITION_A) / DROPDOWN_FULL_TRAVEL_SECONDS;
+        double step = speed * dt;
         dropdownPosition = Math.abs(error) <= step ? dropdownTargetPosition
                 : dropdownPosition + Math.copySign(step, error);
         dropdownServo.setPosition(dropdownPosition);
@@ -395,7 +401,8 @@ public class TeleOpScrimage extends OpMode {
     }
 
     private void addDropdownTelemetry() {
-        telemetry.addData("Dropdown control build", "RAMP v2: %.2f position/s", DROPDOWN_SPEED_PER_SEC);
+        telemetry.addData("Dropdown control build", DROPDOWN_FULL_TRAVEL_SECONDS <= 0.0
+                ? "DIRECT v3" : String.format("RAMP v3: full travel %.2f s", DROPDOWN_FULL_TRAVEL_SECONDS));
         telemetry.addData("Dropdown target / current command", "%.2f / %.2f",
                 dropdownTargetPosition, dropdownPosition);
         telemetry.addData("Dropdown servo command", "%.2f", dropdownPosition);

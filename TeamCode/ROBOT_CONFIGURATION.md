@@ -68,7 +68,7 @@ Configure these names in the Robot Controller configuration:
 - **Gamepad 1 left bumper** selects **A = 0.00**; **right bumper** selects **B = 0.83**.
 - These are the user-selected endpoints. Tune with Motor Control, then edit `DROPDOWN_POSITION_A` and `DROPDOWN_POSITION_B` near the top of `TeleOpScrimage.java`; the bumper commands use these constants directly.
 - The selected position is held after release. A simultaneous press of both bumpers is ignored. INIT preserves the previous command.
-- Scrimage ramps toward the selected endpoint at `DROPDOWN_SPEED_PER_SEC` (0.5 position/s, about 1.7 seconds for 0.00 to 0.83), based on real loop time. An instant 0 -> 0.83 jump only moved the dropdown ~45 degrees; Motor Control's slow steps reach full travel. If it still stops short, lower `DROPDOWN_SPEED_PER_SEC`. Telemetry "Dropdown target / current command" shows what is being sent; hardware travel remains unverified.
+- Scrimage commands the selected endpoint directly (`DROPDOWN_FULL_TRAVEL_SECONDS = 0.0`); the servo's own speed is the only limit. An instant 0 -> 0.83 command once moved the dropdown only ~45 degrees while Motor Control's slow steps reach full travel, which points to servo power or a mechanical stall. If it stops short again, set `DROPDOWN_FULL_TRAVEL_SECONDS` to 0.3 (short ramp, still under 1 s) and check the servo's power supply. Telemetry "Dropdown target / current command" shows what is being sent; hardware travel remains unverified.
 - `Dropdown target / current command` shows the requested endpoint and the progressing command. `STEPPED v1` identifies the updated control code.
 - Telemetry displays the commanded position and both preset values.
 
