@@ -134,6 +134,7 @@ public class RedAuto extends OpMode {
     // Collected balls get extra margin: they may sit less evenly in the intake.
     private static final double COLLECTED_FEED_SECONDS = BALLS_PER_VOLLEY * FEED_SECONDS_PER_BALL + 0.5;
     private static final double FLOWER_INTAKE_SECONDS = 2.0;           // intake ON at the FLOWER
+    private static final double DRIVE_SPEED_IN_PER_SEC = 20.0;          // cap for plain DRIVE steps
     private static final double SHOOT_DRIVE_SPEED_IN_PER_SEC = 24.0;   // path speed while shooting
     private static final double SHOOT_MAX_SPEED_IN_PER_SEC = 30.0;     // never feed faster than this
     private static final double INTAKE_SPEED_IN_PER_SEC = 12.0;
@@ -142,7 +143,7 @@ public class RedAuto extends OpMode {
     // Longest a shot waits for the flywheels before feeding anyway ("shoot no matter what").
     private static final double SPINUP_MAX_SECONDS = 1.5;
     private static final double ARRIVAL_SETTLE_SECONDS = 0.15;
-    private static final double DRIVE_TIMEOUT_SECONDS = 6.0;
+    private static final double DRIVE_TIMEOUT_SECONDS = 10.0;
     private static final double SHOOT_TIMEOUT_SECONDS = 6.0;
     private static final double POSITION_TOLERANCE_IN = 1.5;
     private static final double HEADING_TOLERANCE_DEG = 3.0;
@@ -366,7 +367,8 @@ public class RedAuto extends OpMode {
             follower.follow(line(from, step.target).linear(from, step.target)
                     .with(Constants.foresightConfig.maxVelocityConstraint.at(SHOOT_DRIVE_SPEED_IN_PER_SEC)));
         } else {
-            follower.follow(line(from, step.target).linear(from, step.target));
+            follower.follow(line(from, step.target).linear(from, step.target)
+                    .with(Constants.foresightConfig.maxVelocityConstraint.at(DRIVE_SPEED_IN_PER_SEC)));
         }
         if (step.action == Action.INTAKE_DRIVE) intakeMotor.setPower(INTAKE_POWER);
 
