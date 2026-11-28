@@ -46,8 +46,8 @@ Configure these names in the Robot Controller configuration:
 | `turretEncoder` | Analog input | Turret absolute angle feedback |
 | `turretServo` | Axon MK2 positional servo | Clockwise-increasing turret actuator in Motor Control / Scrimage |
 | `turretServo2` | Axon MK2 positional servo | Clockwise-increasing turret actuator in Motor Control / Scrimage |
-| `rotateServo1` | Servo | First transfer rotation servo in TeleOp Scrimage |
-| `rotateServo2` | Axon servo | Second transfer rotation servo in TeleOp Scrimage and motor test |
+| `rotateServo1` | Servo | Not used by TeleOp Scrimage |
+| `rotateServo2` | Axon servo | Rotation control in Motor Control; not used by TeleOp Scrimage |
 | `blockServo` | Servo | Blocker / claw subsystem |
 | `aimServo` | Servo | Shooter aim |
 | `dropdownServo` | Positional servo | Adjustable dropdown in Motor Control; A/B presets in TeleOp Scrimage |
@@ -64,9 +64,12 @@ Configure these names in the Robot Controller configuration:
 
 ## TeleOp Scrimage dropdown presets
 
-- **Gamepad 1 left bumper** selects **A = 0.40**; **right bumper** selects **B = 0.60**.
-- These are temporary placeholders, not measured mechanism positions. Tune with Motor Control, then edit `DROPDOWN_POSITION_A` and `DROPDOWN_POSITION_B` near the top of `TeleOpScrimage.java`.
+- Scrimage no longer maps or commands `rotateServo1`, `rotateServo2`, or `blockServo`. The former B-button transfer-servo movement is removed.
+- **Gamepad 1 left bumper** selects **A = 0.00**; **right bumper** selects **B = 0.83**.
+- These are the user-selected endpoints. Tune with Motor Control, then edit `DROPDOWN_POSITION_A` and `DROPDOWN_POSITION_B` near the top of `TeleOpScrimage.java`; the bumper commands use these constants directly.
 - The selected position is held after release. A simultaneous press of both bumpers is ignored. INIT preserves the previous command.
+- Scrimage ramps toward the selected endpoint at `DROPDOWN_SPEED_PER_SEC` (0.5 position/s, about 1.7 seconds for 0.00 to 0.83), based on real loop time. An instant 0 -> 0.83 jump only moved the dropdown ~45 degrees; Motor Control's slow steps reach full travel. If it still stops short, lower `DROPDOWN_SPEED_PER_SEC`. Telemetry "Dropdown target / current command" shows what is being sent; hardware travel remains unverified.
+- `Dropdown target / current command` shows the requested endpoint and the progressing command. `STEPPED v1` identifies the updated control code.
 - Telemetry displays the commanded position and both preset values.
 
 ## Legacy motor-driven turret notes (other OpModes)
