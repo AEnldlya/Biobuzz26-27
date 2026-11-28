@@ -37,12 +37,12 @@ public class Constants {
     // Near uses a higher gain for a crisp snap-to-line; far uses lower to avoid overcorrecting.
     // If the robot is jerky/oscillating on straight runs: lower kP_near first.
     public static double kP_near = 0.08;
-    public static double kP_far  = 0.087;
+    public static double kP_far  = 0.2;
     public static double translationalErrorThreshold = 4.0; // inches
 
     // ---- Heading correction (how hard the robot turns to fix its facing) ----
     // If the robot spins back and forth: lower kP_heading.
-    public static double kP_heading = .8;
+    public static double kP_heading = .6;
 
     // ---- Drive feedforward (how much power the robot applies per inch/sec of target speed) ----
     // Set maxForwardVelocity and maxStrafeVelocity to the robot's actual top speed (inches/sec).

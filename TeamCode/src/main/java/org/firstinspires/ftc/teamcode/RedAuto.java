@@ -87,7 +87,7 @@ public class RedAuto extends OpMode {
     //    with the intake ON and keeps intaking FLOWER_INTAKE_SECONDS so all 4 POLLEN drop out.
     //    The dropdown comes back up (0.0) when the pickup is done.
     private final Pose flower1TurnPose  = point(0, 0, 180);
-    private final Pose flower1EntryPose = point(8.3, -4, 180);
+    private final Pose flower1EntryPose = point(20.3, -4, 180);
     private final Pose flower1EndPose   = point(-.5, -3, 180);
 
     // 3. CROSS THE FIELD between the red wall and the HIVE frame (straight lines between points).
@@ -145,7 +145,7 @@ public class RedAuto extends OpMode {
     // Longest a shot waits for the flywheels before feeding anyway ("shoot no matter what").
     private static final double SPINUP_MAX_SECONDS = 1.5;
     private static final double ARRIVAL_SETTLE_SECONDS = 0.15;
-    private static final double DRIVE_TIMEOUT_SECONDS = 10.0;
+    private static final double DRIVE_TIMEOUT_SECONDS = 13.0;
     private static final double SHOOT_TIMEOUT_SECONDS = 6.0;
     private static final double POSITION_TOLERANCE_IN = 1.5;
     private static final double HEADING_TOLERANCE_DEG = 3.0;
