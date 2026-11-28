@@ -65,13 +65,8 @@ Configure these names in the Robot Controller configuration:
 ## TeleOp Scrimage dropdown presets
 
 - Scrimage no longer maps or commands `rotateServo1`, `rotateServo2`, or `blockServo`. The former B-button transfer-servo movement is removed.
-- **Gamepad 1 left bumper** selects **A = 0.00**; **right bumper** selects **B = 0.83**.
-- These are the user-selected endpoints. Tune with Motor Control, then edit `DROPDOWN_POSITION_A` and `DROPDOWN_POSITION_B` near the top of `TeleOpScrimage.java`; the bumper commands use these constants directly.
-- The selected position is held after release. A simultaneous press of both bumpers is ignored. INIT preserves the previous command.
-- Scrimage commands the selected endpoint directly (`DROPDOWN_FULL_TRAVEL_SECONDS = 0.0`); the servo's own speed is the only limit. An instant 0 -> 0.83 command once moved the dropdown only ~45 degrees while Motor Control's slow steps reach full travel, which points to servo power or a mechanical stall. If it stops short again, set `DROPDOWN_FULL_TRAVEL_SECONDS` to 0.3 (short ramp, still under 1 s) and check the servo's power supply. Telemetry "Dropdown target / current command" shows what is being sent; hardware travel remains unverified.
-- `Dropdown target / current command` shows the requested endpoint and the progressing command. `STEPPED v1` identifies the updated control code.
-- Telemetry displays the commanded position and both preset values.
-
+- **Gamepad 1 left bumper** sends `dropdownServo` to **0.0**; **right bumper** sends it to **0.83**. That is the whole behavior: direct `setPosition` calls in `loop()`, no ramp. Change the two numbers there to retune.
+- It holds the last position after release. Nothing moves the dropdown during INIT.
 ## Legacy motor-driven turret notes (other OpModes)
 
 - Other motor-driven turret OpModes use `turretMotor`; Motor Control and Scrimage use the two servos described above.

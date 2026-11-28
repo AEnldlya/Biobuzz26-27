@@ -30,14 +30,6 @@ public class TeleOpScrimage extends OpMode {
     private static final double SHOOTER_MATCH_TOLERANCE = 100.0;
     private static final long SHOOTER_SETTLE_NS = 150_000_000L;
     private static final long SHOOTER_NO_FEEDBACK_NS = 800_000_000L;
-    // Dropdown endpoints; tune these positions in Biobuzz Motor Control.
-    private static final double DROPDOWN_POSITION_A = 0.0; // Gamepad 1 left bumper
-    private static final double DROPDOWN_POSITION_B = 0.83; // Gamepad 1 right bumper
-    // Time for a full 0 <-> 0.83 move. 0 = command the endpoint DIRECTLY on the bumper press
-    // (fastest; the servo's own speed is the only limit). An instant full-travel command stopped
-    // at ~45 deg once, likely a servo power/stall problem; if that happens again, try 0.3 here:
-    // a short ramp keeps the servo's error (and current draw) small but still finishes < 1 s.
-    private static final double DROPDOWN_FULL_TRAVEL_SECONDS = 0.0;
 
     private DcMotor frontLeftMotor;
     private DcMotor frontRightMotor;
@@ -49,9 +41,6 @@ public class TeleOpScrimage extends OpMode {
     private DcMotorEx shooterMotor2;
     private Servo aimServo;
     private Servo dropdownServo;
-    private double dropdownPosition;
-    private double dropdownTargetPosition;
-    private long lastDropdownStepNs;
     private final TeleOpShotRegression shotSettings = new TeleOpShotRegression();
     private double lastAimPosition = Double.NaN;
 
@@ -86,11 +75,6 @@ public class TeleOpScrimage extends OpMode {
         shooterMotor2 = hardwareMap.get(DcMotorEx.class, "shooterMotor2");
         aimServo = hardwareMap.get(Servo.class, "aimServo");
         dropdownServo = hardwareMap.get(Servo.class, "dropdownServo");
-        // Preserve the previous command during INIT; move only on a bumper press.
-        dropdownPosition = dropdownServo.getPosition();
-        if (!Double.isFinite(dropdownPosition)) dropdownPosition = 0.5;
-        dropdownPosition = Math.max(0.0, Math.min(1.0, dropdownPosition));
-        dropdownTargetPosition = dropdownPosition;
 
         // Match the drive motor directions in pedro/Constants.java.
         frontLeftMotor.setDirection(DcMotorSimple.Direction.FORWARD);
@@ -118,12 +102,9 @@ public class TeleOpScrimage extends OpMode {
         telemetry.addData("Shooter controller build", SHOOTER_CONTROL_BUILD);
         telemetry.addLine("Hold A: run transfer immediately at full power, regardless of shooter speed");
         telemetry.addLine("Y toggles shooter; pivot approach sets RPM + aimServo; D-pad right/left trims +/- 60 RPM");
-        telemetry.addData("Dropdown presets: LB / RB", "A %.2f / B %.2f",
-                DROPDOWN_POSITION_A, DROPDOWN_POSITION_B);
+        telemetry.addLine("Dropdown: left bumper = 0, right bumper = 0.83");
         goalDistance = new RedGoalDistance(hardwareMap);
         servoTurret = new ServoTurret(hardwareMap);
-        telemetry.addData("Dropdown connection", dropdownServo.getConnectionInfo());
-        addDropdownTelemetry();
         telemetry.addLine("Turret centered at 0.5 / 0.5; START enables nearest-red-cell auto aim. Back pauses.");
         telemetry.addLine("Goal tracking starts at (57, 9), heading 180 deg. Keep still during INIT.");
         telemetry.addLine("Gamepad 1 Start/Menu: reset Pinpoint when parked at that start pose.");
@@ -136,7 +117,6 @@ public class TeleOpScrimage extends OpMode {
         goalDistance.update(gamepad1.startWasPressed());
         updateShotSettings();
         addShotTelemetry();
-        addDropdownTelemetry();
         goalDistance.addTelemetry(telemetry);
         servoTurret.addTelemetry(telemetry);
         telemetry.update();
@@ -162,13 +142,8 @@ public class TeleOpScrimage extends OpMode {
         backRightMotor.setPower(backRight / scale);
 
         updateShooter(System.nanoTime());
-        boolean dropdownA = gamepad1.leftBumperWasPressed();
-        boolean dropdownB = gamepad1.rightBumperWasPressed();
-        if (dropdownA != dropdownB) {
-            dropdownTargetPosition = Math.max(0.0, Math.min(1.0,
-                    dropdownA ? DROPDOWN_POSITION_A : DROPDOWN_POSITION_B));
-        }
-        updateDropdownPosition(System.nanoTime());
+        if (gamepad1.left_bumper) dropdownServo.setPosition(0.0);
+        if (gamepad1.right_bumper) dropdownServo.setPosition(0.83);
 
         // Left trigger takes priority if both triggers are pressed.
         if (gamepad1.left_trigger > TRIGGER_THRESHOLD) {
@@ -182,9 +157,6 @@ public class TeleOpScrimage extends OpMode {
 
       //  telemetry.addData("Feed mode", shooting ? "shoot: -1.0 / -1.0"
              //   : intakeRunning ? "intake: -1.0 / -0.2" : "stopped");
-        addDropdownTelemetry();
-        telemetry.addData("Dropdown presets: LB / RB", "A %.2f / B %.2f",
-                DROPDOWN_POSITION_A, DROPDOWN_POSITION_B);
         telemetry.addData("Shooter", shooterRunning ? "ON" : "OFF");
         telemetry.addData("Shooter controller build", SHOOTER_CONTROL_BUILD);
         addShotTelemetry();
@@ -376,50 +348,6 @@ public class TeleOpScrimage extends OpMode {
         transferMotor.setPower(0.0);
         shooterMotor.setPower(0.0);
         shooterMotor2.setPower(0.0);
-    }
-
-    private void updateDropdownPosition(long nowNs) {
-        double error = dropdownTargetPosition - dropdownPosition;
-        if (Math.abs(error) < 1e-9) {
-            lastDropdownStepNs = 0;
-            return;
-        }
-        if (DROPDOWN_FULL_TRAVEL_SECONDS <= 0.0) {
-            dropdownPosition = dropdownTargetPosition;
-            dropdownServo.setPosition(dropdownPosition);
-            return;
-        }
-        // First step of a move uses one 20 ms tick; later steps use the real loop time (capped).
-        double dt = lastDropdownStepNs == 0 ? 0.02
-                : Math.min(0.1, Math.max(0.0, (nowNs - lastDropdownStepNs) / 1e9));
-        double speed = Math.abs(DROPDOWN_POSITION_B - DROPDOWN_POSITION_A) / DROPDOWN_FULL_TRAVEL_SECONDS;
-        double step = speed * dt;
-        dropdownPosition = Math.abs(error) <= step ? dropdownTargetPosition
-                : dropdownPosition + Math.copySign(step, error);
-        dropdownServo.setPosition(dropdownPosition);
-        lastDropdownStepNs = nowNs;
-    }
-
-    private void addDropdownTelemetry() {
-        telemetry.addData("Dropdown control build", DROPDOWN_FULL_TRAVEL_SECONDS <= 0.0
-                ? "DIRECT v3" : String.format("RAMP v3: full travel %.2f s", DROPDOWN_FULL_TRAVEL_SECONDS));
-        telemetry.addData("Dropdown target / current command", "%.2f / %.2f",
-                dropdownTargetPosition, dropdownPosition);
-        telemetry.addData("Dropdown servo command", "%.2f", dropdownPosition);
-        // SDK command state only; this is not measured physical servo position.
-        telemetry.addData("Dropdown selected / SDK command", "%.2f / %.2f",
-                dropdownPosition, dropdownServo.getPosition());
-        telemetry.addData("Dropdown buttons LB / RB", "%b / %b",
-                gamepad1.left_bumper, gamepad1.right_bumper);
-        reportDropdownPortConflict("aimServo", aimServo);
-    }
-
-    private void reportDropdownPortConflict(String name, Servo other) {
-        if (dropdownServo == other || (dropdownServo.getController() == other.getController()
-                && dropdownServo.getPortNumber() == other.getPortNumber())) {
-            telemetry.addData("DROPDOWN PORT CONFLICT: " + name,
-                    "Same controller/port: correct the Robot Controller configuration");
-        }
     }
 
 }
