@@ -7,6 +7,7 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
@@ -74,9 +75,12 @@ public class RedAuto extends OpMode {
     //    Pick a point a little toward flower 1 to shoot on the move.
     private final Pose preloadShotPose  = startPose;
 
-    // 2. FLOWER 1: drive to entry (just in front of the FLOWER), then intake ON while creeping to
-    //    end (intake at the FLOWER's bottom Retrieval Opening). It then keeps the intake running
-    //    for FLOWER_INTAKE_SECONDS so all 4 POLLEN drop out.
+    // 2. FLOWER 1:
+    //    flower1EntryPose = BEFORE the FLOWER: just in front of it, intake lined up, not touching.
+    //    flower1EndPose   = AT the FLOWER: intake at its bottom Retrieval Opening.
+    //    The dropdown goes down (0.83) on the way to the entry; then the robot creeps entry -> end
+    //    with the intake ON and keeps intaking FLOWER_INTAKE_SECONDS so all 4 POLLEN drop out.
+    //    The dropdown comes back up (0.0) when the pickup is done.
     private final Pose flower1EntryPose = point(UNSET, UNSET, UNSET);
     private final Pose flower1EndPose   = point(UNSET, UNSET, UNSET);
 
@@ -87,7 +91,7 @@ public class RedAuto extends OpMode {
     // 4. SHOT 2: fired while driving crossingFar -> here, at SHOT_2_CELL.
     private final Pose farShotPose      = point(UNSET, UNSET, UNSET);
 
-    // 5. FLOWER 2: same as flower 1.
+    // 5. FLOWER 2: same as flower 1 (entry = BEFORE the FLOWER, end = AT its bottom opening).
     private final Pose flower2EntryPose = point(UNSET, UNSET, UNSET);
     private final Pose flower2EndPose   = point(UNSET, UNSET, UNSET);
 
@@ -111,6 +115,11 @@ public class RedAuto extends OpMode {
     // Feeding runs both (in TeleOp the intake is normally still on while A feeds).
     private static final double INTAKE_POWER = -0.66;
     private static final double TRANSFER_FEED_POWER = 1.0;
+    // dropdownServo: same endpoints and sweep as TeleOp Scrimage (LB 0.0 up, RB 0.83 down).
+    // An instant full-travel command stalls it partway, so it sweeps over DROPDOWN_TRAVEL_SECONDS.
+    private static final double DROPDOWN_UP = 0.0;
+    private static final double DROPDOWN_DOWN = 0.83;
+    private static final double DROPDOWN_TRAVEL_SECONDS = 0.8;
 
     // Tuning (not coordinates). Feed times are FEED-ON time; there is no ball counter.
     // Each volley is 4 balls (4 preloads, 4 POLLEN per FLOWER, G407 max 4).
@@ -152,6 +161,10 @@ public class RedAuto extends OpMode {
     private DcMotor transferMotor;
     private ScrimageShooter shooter;
     private ServoTurret turret;
+    private Servo dropdownServo;
+    private double dropdownTarget = Double.NaN;
+    private double dropdownCommand = Double.NaN;
+    private long dropdownLastNs;
     private Field.CellSide aimCell;
     private Step[] steps;
     private int stepIndex;
@@ -228,6 +241,8 @@ public class RedAuto extends OpMode {
         // Same names/directions as TeleOp Scrimage (both left at the default FORWARD there).
         intakeMotor = hardwareMap.get(DcMotor.class, "intakeMotor");
         transferMotor = hardwareMap.get(DcMotor.class, "transferMotor");
+        // Not commanded during INIT (robot stays in its starting configuration until START).
+        dropdownServo = hardwareMap.get(Servo.class, "dropdownServo");
         feedOff();
         shooter = new ScrimageShooter(hardwareMap);
         // Centers both turret servos at 0.5 (shooter facing the robot's front), like TeleOp.
@@ -286,6 +301,7 @@ public class RedAuto extends OpMode {
         }
         if (running) {
             updateAimAndShooter();
+            moveDropdown();
             updateStep(now, dt);
         }
         addTelemetry();
@@ -340,6 +356,32 @@ public class RedAuto extends OpMode {
             follower.follow(line(from, step.target).linear(from, step.target));
         }
         if (step.action == Action.INTAKE_DRIVE) intakeMotor.setPower(INTAKE_POWER);
+
+        // Dropdown down while approaching a FLOWER and during the pickup; up otherwise.
+        boolean nextIsPickup = stepIndex + 1 < steps.length
+                && steps[stepIndex + 1].action == Action.INTAKE_DRIVE;
+        dropdownTarget = step.action == Action.INTAKE_DRIVE || (nextIsPickup && !parkingEarly)
+                ? DROPDOWN_DOWN : DROPDOWN_UP;
+    }
+
+    /** Sweep the dropdown toward its target: full 0 <-> 0.83 travel in DROPDOWN_TRAVEL_SECONDS. */
+    private void moveDropdown() {
+        if (Double.isNaN(dropdownTarget)) return;
+        long now = nowNanos();
+        if (Double.isNaN(dropdownCommand)) {
+            // The robot starts auto with the dropdown UP (starting configuration), so an UP
+            // target sends nothing and the first DOWN sweeps from UP.
+            dropdownCommand = DROPDOWN_UP;
+            dropdownLastNs = now;
+        }
+        double dt = Math.min(0.05, (now - dropdownLastNs) / 1e9);
+        dropdownLastNs = now;
+        double error = dropdownTarget - dropdownCommand;
+        if (error == 0.0) return;
+        double maxStep = Math.abs(DROPDOWN_DOWN - DROPDOWN_UP) / DROPDOWN_TRAVEL_SECONDS * dt;
+        dropdownCommand = Math.abs(error) <= maxStep ? dropdownTarget
+                : dropdownCommand + Math.copySign(maxStep, error);
+        dropdownServo.setPosition(dropdownCommand);
     }
 
     /** Intake and transfer off (between steps, and whenever a shot is not ready). */

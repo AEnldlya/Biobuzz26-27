@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
@@ -25,7 +26,8 @@ import java.util.Locale;
  *
  * Gamepad 1: sticks drive (robot-centric), hold right bumper for slow precise driving,
  *            D-pad up/down choose the position, A records it (and moves to the next),
- *            B clears it, right trigger runs the intake (to check a FLOWER pickup spot),
+ *            B clears it, right trigger runs the intake and D-pad right/left lowers/raises the
+ *            dropdown (to check a FLOWER pickup spot),
  *            Start resets tracking to (0, 0, 0) - only with the robot back at the start.
  * Gamepad 2: A/X/Y/B corner resets, same as TeleOp Scrimage (converted to start-relative).
  *
@@ -63,6 +65,13 @@ public class RedAutoPoseFinder extends OpMode {
     private Hubs hubs;
     private FieldLocalizer localizer;
     private DcMotor frontLeft, frontRight, backLeft, backRight, intake;
+    private static final double DROPDOWN_UP = 0.0;
+    private static final double DROPDOWN_DOWN = 0.83;
+    private static final double DROPDOWN_TRAVEL_SECONDS = 0.8;
+    private Servo dropdown;
+    private double dropdownTarget = Double.NaN;
+    private double dropdownCommand = Double.NaN;
+    private long dropdownLastNs;
     private final Pose[] recorded = new Pose[NAMES.length];
     private int selected = 0;
     private String saveStatus = "Nothing recorded yet";
@@ -78,6 +87,7 @@ public class RedAutoPoseFinder extends OpMode {
         backRight = motor("backRightMotor", DcMotorSimple.Direction.REVERSE);
         intake = hardwareMap.get(DcMotor.class, "intakeMotor");
         intake.setPower(0.0);
+        dropdown = hardwareMap.get(Servo.class, "dropdownServo");
     }
 
     private DcMotor motor(String name, DcMotorSimple.Direction direction) {
@@ -113,6 +123,10 @@ public class RedAutoPoseFinder extends OpMode {
         backRight.setPower(br / max);
         // Same direction/power as TeleOp Scrimage's intake.
         intake.setPower(gamepad1.right_trigger > 0.5 ? -0.66 : 0.0);
+        // Dropdown like RedAuto: D-pad right = down (0.83) for a FLOWER pickup, left = up (0.0).
+        if (gamepad1.dpadRightWasPressed()) dropdownTarget = DROPDOWN_DOWN;
+        if (gamepad1.dpadLeftWasPressed()) dropdownTarget = DROPDOWN_UP;
+        moveDropdown();
 
         if (gamepad1.dpadDownWasPressed()) selected = (selected + 1) % NAMES.length;
         if (gamepad1.dpadUpWasPressed()) selected = (selected + NAMES.length - 1) % NAMES.length;
@@ -140,6 +154,24 @@ public class RedAutoPoseFinder extends OpMode {
         backLeft.setPower(0.0);
         backRight.setPower(0.0);
         intake.setPower(0.0);
+    }
+
+    /** Same sweep as RedAuto / TeleOp Scrimage: full 0 <-> 0.83 in DROPDOWN_TRAVEL_SECONDS. */
+    private void moveDropdown() {
+        if (Double.isNaN(dropdownTarget)) return;
+        long now = System.nanoTime();
+        if (Double.isNaN(dropdownCommand)) {
+            dropdownCommand = dropdownTarget == DROPDOWN_UP ? DROPDOWN_DOWN : DROPDOWN_UP;
+            dropdownLastNs = now;
+        }
+        double dt = Math.min(0.05, (now - dropdownLastNs) / 1e9);
+        dropdownLastNs = now;
+        double error = dropdownTarget - dropdownCommand;
+        if (error == 0.0) return;
+        double maxStep = Math.abs(DROPDOWN_DOWN - DROPDOWN_UP) / DROPDOWN_TRAVEL_SECONDS * dt;
+        dropdownCommand = Math.abs(error) <= maxStep ? dropdownTarget
+                : dropdownCommand + Math.copySign(maxStep, error);
+        dropdown.setPosition(dropdownCommand);
     }
 
     private void updateTracking() {
@@ -232,7 +264,7 @@ public class RedAutoPoseFinder extends OpMode {
         telemetry.addLine();
         telemetry.addData("Selected (dpad)", "%d/%d %s", selected + 1, NAMES.length, NAMES[selected]);
         telemetry.addLine("   " + HINTS[selected]);
-        telemetry.addLine("A record | B clear | RB slow | RT intake | Start = back to (0,0,0)");
+        telemetry.addLine("A record | B clear | RB slow | RT intake | Dpad R/L dropdown down/up | Start = (0,0,0)");
         telemetry.addLine("Gamepad 2 corners: A red+audience  X red+far  Y blue+far  B blue+audience");
         telemetry.addLine();
         for (int i = 0; i < NAMES.length; i++) {
