@@ -80,11 +80,13 @@ public class RedAuto extends OpMode {
     //    up. No position checks: wherever you place the robot is the right spot.
 
     // 2. FLOWER 1:
+    //    flower1TurnPose  = turn in place to 180° before driving (keeps turn and drive separate).
     //    flower1EntryPose = BEFORE the FLOWER: just in front of it, intake lined up, not touching.
     //    flower1EndPose   = AT the FLOWER: intake at its bottom Retrieval Opening.
     //    The dropdown goes down (0.83) on the way to the entry; then the robot creeps entry -> end
     //    with the intake ON and keeps intaking FLOWER_INTAKE_SECONDS so all 4 POLLEN drop out.
     //    The dropdown comes back up (0.0) when the pickup is done.
+    private final Pose flower1TurnPose  = point(0, 0, 180);
     private final Pose flower1EntryPose = point(8.3, -4, 180);
     private final Pose flower1EndPose   = point(-.5, -3, 180);
 
@@ -191,8 +193,9 @@ public class RedAuto extends OpMode {
     /**
      * DRIVE: travel. INTAKE_DRIVE: creep into a FLOWER with the intake on, then keep intaking.
      * SHOOT_DRIVE: fire while driving. PARK: final drive into the LOADING ZONE.
+     * TURN: rotate in place (no translation); waits for the heading to settle before continuing.
      */
-    private enum Action { DRIVE, INTAKE_DRIVE, SHOOT_HERE, SHOOT_DRIVE, PARK }
+    private enum Action { DRIVE, INTAKE_DRIVE, SHOOT_HERE, SHOOT_DRIVE, PARK, TURN }
 
     private static final class Step {
         final String name;
@@ -215,6 +218,7 @@ public class RedAuto extends OpMode {
         steps = new Step[] {
                 new Step("Shoot preload at the start", Action.SHOOT_HERE, startPose,
                         Field.startingUpCell(ALLIANCE), PRELOAD_FEED_SECONDS),
+                new Step("Turn to face flower 1", Action.TURN, flower1TurnPose, null, 0.0),
                 drive("Approach flower 1", flower1EntryPose),
                 collect("Intake from flower 1", flower1EndPose),
                 drive("Cross field: near point", crossingNearPose),
@@ -418,6 +422,9 @@ public class RedAuto extends OpMode {
         Step step = steps[stepIndex];
         double elapsed = (now - stepStartedNs) / 1e9;
         switch (step.action) {
+            case TURN:
+                updateTurn(step, now, elapsed);
+                return;
             case INTAKE_DRIVE:
                 updateIntake(step, now, elapsed);
                 return;
@@ -437,6 +444,13 @@ public class RedAuto extends OpMode {
      */
     private void updateDrive(Step step, long now, double elapsed) {
         if (!follower.isBusy() || elapsed >= DRIVE_TIMEOUT_SECONDS) {
+            advance(now);
+        }
+    }
+
+    /** A turn-in-place is done when the heading has settled, or after DRIVE_TIMEOUT_SECONDS. */
+    private void updateTurn(Step step, long now, double elapsed) {
+        if (atRestAt(step.target) || elapsed >= DRIVE_TIMEOUT_SECONDS) {
             advance(now);
         }
     }
