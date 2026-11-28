@@ -65,7 +65,7 @@ Configure these names in the Robot Controller configuration:
 ## TeleOp Scrimage dropdown presets
 
 - Scrimage no longer maps or commands `rotateServo1`, `rotateServo2`, or `blockServo`. The former B-button transfer-servo movement is removed.
-- **Gamepad 1 left bumper** sends `dropdownServo` to **0.0**; **right bumper** sends it to **0.83**. That is the whole behavior: direct `setPosition` calls in `loop()`, no ramp. Change the two numbers there to retune.
+- **Gamepad 1 left bumper** sends `dropdownServo` (Axon) to **0.0** (`DROPDOWN_UP`); **right bumper** to **0.83** (`DROPDOWN_DOWN`). The command sweeps the full travel in `DROPDOWN_TRAVEL_SECONDS` (0.4 s) because an instant full-travel jump stopped at 45-90 degrees, likely the Axon current burst browning out servo power. If it still stops short, check servo power (Servo Power Module or another hub port).
 - It holds the last position after release. Nothing moves the dropdown during INIT.
 ## Legacy motor-driven turret notes (other OpModes)
 

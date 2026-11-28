@@ -30,6 +30,12 @@ public class TeleOpScrimage extends OpMode {
     private static final double SHOOTER_MATCH_TOLERANCE = 100.0;
     private static final long SHOOTER_SETTLE_NS = 150_000_000L;
     private static final long SHOOTER_NO_FEEDBACK_NS = 800_000_000L;
+    // Dropdown (Axon): LB -> 0.0, RB -> 0.83. Motor Control reaches both in small steps, but an
+    // instant 0 -> 0.83 jump stopped at 45-90 deg (likely the Axon's current burst browning out
+    // servo power). So the bumpers sweep the full travel in DROPDOWN_TRAVEL_SECONDS (< 1 s).
+    private static final double DROPDOWN_UP = 0.0;
+    private static final double DROPDOWN_DOWN = 0.83;
+    private static final double DROPDOWN_TRAVEL_SECONDS = 0.4;
 
     private DcMotor frontLeftMotor;
     private DcMotor frontRightMotor;
@@ -41,6 +47,9 @@ public class TeleOpScrimage extends OpMode {
     private DcMotorEx shooterMotor2;
     private Servo aimServo;
     private Servo dropdownServo;
+    private double dropdownTarget = Double.NaN;
+    private double dropdownCommand = Double.NaN;
+    private long dropdownLastNs = 0;
     private final TeleOpShotRegression shotSettings = new TeleOpShotRegression();
     private double lastAimPosition = Double.NaN;
 
@@ -142,8 +151,9 @@ public class TeleOpScrimage extends OpMode {
         backRightMotor.setPower(backRight / scale);
 
         updateShooter(System.nanoTime());
-        if (gamepad1.left_bumper) dropdownServo.setPosition(0.0);
-        if (gamepad1.right_bumper) dropdownServo.setPosition(0.83);
+        if (gamepad1.left_bumper) dropdownTarget = DROPDOWN_UP;
+        if (gamepad1.right_bumper) dropdownTarget = DROPDOWN_DOWN;
+        moveDropdown();
 
         // Left trigger takes priority if both triggers are pressed.
         if (gamepad1.left_trigger > TRIGGER_THRESHOLD) {
@@ -348,6 +358,25 @@ public class TeleOpScrimage extends OpMode {
         transferMotor.setPower(0.0);
         shooterMotor.setPower(0.0);
         shooterMotor2.setPower(0.0);
+    }
+
+    /** Sweep the dropdown command toward its target: full 0 <-> 0.83 in DROPDOWN_TRAVEL_SECONDS. */
+    private void moveDropdown() {
+        if (Double.isNaN(dropdownTarget)) return;
+        long now = System.nanoTime();
+        // First press: assume the dropdown starts at the other endpoint.
+        if (Double.isNaN(dropdownCommand)) {
+            dropdownCommand = dropdownTarget == DROPDOWN_UP ? DROPDOWN_DOWN : DROPDOWN_UP;
+            dropdownLastNs = now;
+        }
+        double dt = Math.min(0.05, (now - dropdownLastNs) / 1e9);
+        dropdownLastNs = now;
+        double maxStep = Math.abs(DROPDOWN_DOWN - DROPDOWN_UP) / DROPDOWN_TRAVEL_SECONDS * dt;
+        double error = dropdownTarget - dropdownCommand;
+        if (error == 0.0) return;
+        dropdownCommand = Math.abs(error) <= maxStep ? dropdownTarget
+                : dropdownCommand + Math.copySign(maxStep, error);
+        dropdownServo.setPosition(dropdownCommand);
     }
 
 }
