@@ -59,6 +59,15 @@ public class Constants {
     public static double naturalForwardDecel = 68.3;  // in/s^2
     public static double naturalStrafeDecel  = 79.305; // in/s^2
 
+    // ---- Path end tolerance ----
+    // translationalConstraint: how close (inches) the robot must be to the target for Pedro to
+    // declare the path done. Default Pedro value is 0.1 in (unrealistically tight — robot oscillates
+    // near the target and never triggers done). 1.5 in works well for most robots.
+    // If the robot stops too far from the target: lower this. If it never stops: raise it.
+    public static double translationalConstraint = 1.5; // inches
+    public static double headingConstraintDeg    = 3.0; // degrees
+    public static double velocityConstraint      = 1.0; // in/s — robot must be nearly stopped
+
     // -----------------------------------------------------------------------
 
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
@@ -97,6 +106,9 @@ public class Constants {
         c.maxAchievableStrafeVelocity.set(maxStrafeVelocity);
         c.naturalForwardDeceleration.set(naturalForwardDecel);
         c.naturalStrafeDeceleration.set(naturalStrafeDecel);
+        c.translationalConstraint.set(translationalConstraint);
+        c.headingConstraint.set(Math.toRadians(headingConstraintDeg));
+        c.velocityConstraint.set(velocityConstraint);
     });
 
     /**
@@ -114,6 +126,9 @@ public class Constants {
         foresightConfig.maxAchievableStrafeVelocity.set(maxStrafeVelocity);
         foresightConfig.naturalForwardDeceleration.set(naturalForwardDecel);
         foresightConfig.naturalStrafeDeceleration.set(naturalStrafeDecel);
+        foresightConfig.translationalConstraint.set(translationalConstraint);
+        foresightConfig.headingConstraint.set(Math.toRadians(headingConstraintDeg));
+        foresightConfig.velocityConstraint.set(velocityConstraint);
     }
 
     public static FieldLocalizer localizer(HardwareMap hardwareMap) {
