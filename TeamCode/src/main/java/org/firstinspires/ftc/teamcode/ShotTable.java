@@ -9,10 +9,16 @@ package org.firstinspires.ftc.teamcode;
  * Invalid input/configuration returns NaN so callers can inhibit the shot instead of guessing.
  */
 public final class ShotTable {
+    // 48 in row (3800 RPM, hood 0.30) CONFIRMED on the robot 2026-11-17: preload from RED_START
+    // scored into the red CELL. All other rows are still starting guesses.
     public static double[] DISTANCE_IN = {24, 48, 72, 96, 120, 144};
     public static double[] RPM = {3400, 3800, 4300, 4800, 5300, 5800};
     public static double[] HOOD = {0.20, 0.30, 0.40, 0.48, 0.56, 0.64};
-    public static double[] TIME_OF_FLIGHT_S = {0.28, 0.38, 0.48, 0.56, 0.62, 0.68};
+    // 48 in flight time MEASURED from the 11/17 video: ball leaves the shooter ~0.6 s and drops
+    // into the CELL ~1.6 s (high lob), so ~1.0 s (was a 0.38 s guess). Turret lead for shooting
+    // while moving uses this. Only 48 in is measured; the old 0.28-0.68 guesses were ~2.5x too
+    // short there, so every row is set to the measured 1.0 s until measured the same way.
+    public static double[] TIME_OF_FLIGHT_S = {1.00, 1.00, 1.00, 1.00, 1.00, 1.00};
     // Set only after replacing ALL fallback rows with measured values.
     public static boolean TABLE_CALIBRATED = false;
 

@@ -35,8 +35,11 @@ public final class Field {
     // the upward CELL opening spans 53.5 to 65.6 in above the TILES
     public static final double CELL_OPENING_HEIGHT_IN = 59.5;
 
-    // PLACEHOLDER: measure your real red start. G304: on the red half, touching a wall.
-    public static Pose RED_START = new Pose(48, 9, Math.toRadians(90));
+    // Red start: robot CENTER (the Pinpoint offsets are measured from the center). G304: fully on
+    // the red side (x < 72), TOUCHING a perimeter wall, not in the LOADING ZONE or a FLOWER.
+    // The robot is 15 in long, so facing +Y with its back on the audience wall the center is
+    // y = 7.5 (y = 9 left a 1.5 in gap = not touching). x = 48 is ~48 in from the red CELL.
+    public static Pose RED_START = new Pose(48, 7.5, Math.toRadians(90));
 
     private Field() {
     }
