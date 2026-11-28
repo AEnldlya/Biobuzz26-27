@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.api.Paths.line;
 
+import com.acmerobotics.dashboard.FtcDashboard;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
@@ -229,6 +230,7 @@ public class RedAuto extends OpMode {
 
     @Override
     public void init() {
+        FtcDashboard.getInstance();
         buildRoutine();
         String problem = missingCoordinate();
         if (problem != null) {
