@@ -35,7 +35,7 @@ public class TeleOpScrimage extends OpMode {
     // servo power). So the bumpers sweep the full travel in DROPDOWN_TRAVEL_SECONDS (< 1 s).
     private static final double DROPDOWN_UP = 0.0;
     private static final double DROPDOWN_DOWN = 0.83;
-    private static final double DROPDOWN_TRAVEL_SECONDS = 0.4;
+    private static final double DROPDOWN_TRAVEL_SECONDS = 0.8;
 
     private DcMotor frontLeftMotor;
     private DcMotor frontRightMotor;
