@@ -97,8 +97,6 @@ public class TeleOpScrimage extends OpMode {
         dropdownServo = hardwareMap.get(Servo.class, "dropdownServo");
         // Preserve the previous command during INIT; move only on a bumper press.
         dropdownPosition = dropdownServo.getPosition();
-        if (!Double.isFinite(dropdownPosition)) dropdownPosition = 0.5;
-        dropdownPosition = Math.max(0.0, Math.min(1.0, dropdownPosition));
 
         // Match the drive motor directions in pedro/Constants.java.
         frontLeftMotor.setDirection(DcMotorSimple.Direction.FORWARD);
@@ -171,7 +169,12 @@ public class TeleOpScrimage extends OpMode {
         backRightMotor.setPower(backRight / scale);
 
         updateShooter(System.nanoTime());
-        updateDropdown();
+        if(gamepad1.leftBumperWasPressed()) {
+            dropdownServo.setPosition(0);
+        }
+        if(gamepad1.rightBumperWasPressed()) {
+            dropdownServo.setPosition(0.83);
+        }
 
         // Left trigger takes priority if both triggers are pressed.
         if (gamepad1.left_trigger > TRIGGER_THRESHOLD) {
@@ -365,15 +368,7 @@ public class TeleOpScrimage extends OpMode {
         void reset() { boosting = false; }
     }
 
-    private void updateDropdown() {
-        boolean selectA = gamepad1.leftBumperWasPressed();
-        boolean selectB = gamepad1.rightBumperWasPressed();
-        // A simultaneous press is ignored; otherwise hold the selected position until changed.
-        if (selectA == selectB) return;
-        dropdownPosition = Math.max(0.0, Math.min(1.0,
-                selectA ? DROPDOWN_POSITION_A : DROPDOWN_POSITION_B));
-        dropdownServo.setPosition(dropdownPosition);
-    }
+
 
     private void updateTransfer() {
         // Manual shoot-anyway control: A feeds regardless of shooter speed or state.
