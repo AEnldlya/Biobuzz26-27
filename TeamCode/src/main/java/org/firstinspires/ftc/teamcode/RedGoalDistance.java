@@ -65,18 +65,23 @@ public final class RedGoalDistance {
     }
 
     public void resetToCorner(String name, boolean blueWall, boolean farFromAudience) {
-        double heading = localizer.state().pose().heading();
+        Pose corner = cornerPose(localizer.state().pose().heading(), blueWall, farFromAudience);
+        localizer.setPose(corner);
+        resetRequests++;
+        lastReset = String.format("%s corner (%.1f, %.1f), heading %.0f deg",
+                name, corner.x(), corner.y(), Math.toDegrees(corner.heading()));
+    }
+
+    /** Robot-center pose when pushed square into a corner; heading snapped to the nearest 90. */
+    static Pose cornerPose(double headingRad, boolean blueWall, boolean farFromAudience) {
         double quarter = Math.PI / 2.0;
-        double snapped = Math.round(heading / quarter) * quarter;
+        double snapped = Math.round(headingRad / quarter) * quarter;
         boolean facingX = Math.abs(Math.cos(snapped)) > 0.5;
         double halfX = facingX ? HALF_LENGTH_IN : HALF_WIDTH_IN;
         double halfY = facingX ? HALF_WIDTH_IN : HALF_LENGTH_IN;
         double x = blueWall ? Field.SIZE - halfX : halfX;
         double y = farFromAudience ? Field.SIZE - halfY : halfY;
-        localizer.setPose(new Pose(x, y, snapped));
-        resetRequests++;
-        lastReset = String.format("%s corner (%.1f, %.1f), heading %.0f deg",
-                name, x, y, Math.toDegrees(snapped));
+        return new Pose(x, y, snapped);
     }
 
     /** Shared pose for distance display and turret aim; never expose stale data as usable. */
