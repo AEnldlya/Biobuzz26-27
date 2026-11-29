@@ -31,17 +31,14 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *   CASE 6  → creeping into flower 1 → dwell so last balls fall in
  *   CASE 7  → dwelling → raise dropdown, stop intake, start drive backward across field
  *   CASE 8  → driving backward across field → start flower-1 shooter spin-up
- *   CASE 9  → shooting flower 1 balls (spin-up → feed → stop) → start flower-2 nav straight 1
- *   CASE 10 → flower-2 nav straight 1 → start turn right 90°
- *   CASE 11 → turning right 90° → start flower-2 nav straight 2
- *   CASE 12 → flower-2 nav straight 2 → start turn right 90°
- *   CASE 13 → turning right 90° → start creep into flower 2 (intake on)
- *   CASE 14 → creeping into flower 2 → dwell
- *   CASE 15 → dwelling → raise dropdown, stop intake, start drive back
- *   CASE 16 → driving back → start flower-2 shooter spin-up
- *   CASE 17 → shooting flower 2 balls (spin-up → feed → stop) → start park drive
- *   CASE 18 → driving to park → done
- *   CASE 19 → AUTO COMPLETE
+ *   CASE 9  → shooting flower 1 balls (spin-up → feed → stop) → start 180° turn in place
+ *   CASE 10 → turning 180° → lower dropdown, intake on, start straight drive into flower 2
+ *   CASE 11 → driving into flower 2 → dwell
+ *   CASE 12 → dwelling → raise dropdown, stop intake, start drive back
+ *   CASE 13 → driving back → start flower-2 shooter spin-up
+ *   CASE 14 → shooting flower 2 balls (spin-up → feed → stop) → start park drive
+ *   CASE 15 → driving to park → done
+ *   CASE 16 → AUTO COMPLETE
  *
  * TO TUNE POSES: run "Red Auto Pose Finder" and paste the output into the POSES block below.
  * TO TUNE TIMING: change the constants in the TIMING block below.
@@ -50,51 +47,46 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 public class RedAuto extends OpMode {
 
     // ===================================================================
-    // POSES — set every pose using "Red Auto Pose Finder" and paste here.
-    // All in FIELD coordinates (inches, degrees CCW from +X).
-    // Field: (0,0) = red-wall + audience corner.
-    //        +X = toward blue wall, +Y = toward far wall.
-    //        Red start = (48, 7.5, 90°) — robot facing the far wall.
+    // POSES — RELATIVE TO THE START. Record them with "Red Auto Pose Finder" and paste here.
+    // Wherever the robot is placed is START = (0, 0, 0):
+    //   +X = forward (the way the robot faced at the start), +Y = left,
+    //   heading = degrees turned from the start heading (left/CCW positive).
+    // The numbers below are placeholders: replace every one marked TUNE.
     // ===================================================================
 
-    // After CASE 1: robot drove forward (stayed heading 90° = toward far wall)
-    static final Pose AFTER_DRIVE1  = point(48,  32, 90);  // ← TUNE
+    static final Pose START         = point(0, 0, 0);       // always (0, 0, 0)
 
-    // After CASE 2: same position, turned right to face +X (blue wall)
-    static final Pose AFTER_TURN1   = point(48,  32,  0);  // ← TUNE x/y to match AFTER_DRIVE1
+    // After CASE 1: robot drove straight forward (heading unchanged)
+    static final Pose AFTER_DRIVE1  = point(24,  0,   0);  // ← TUNE
 
-    // After CASE 3: robot drove forward in +X direction
-    static final Pose AFTER_DRIVE2  = point(72,  32,  0);  // ← TUNE
+    // After CASE 2: same spot, turned right 90°
+    static final Pose AFTER_TURN1   = point(24,  0, 270);  // ← TUNE x/y to match AFTER_DRIVE1
 
-    // After CASE 4: same position, turned right to face -Y (audience wall)
-    static final Pose AFTER_TURN2   = point(72,  32, 270); // ← TUNE x/y to match AFTER_DRIVE2
+    // After CASE 3: robot drove straight in the new direction
+    static final Pose AFTER_DRIVE2  = point(24, -24, 270); // ← TUNE
 
-    // CASE 5→6: robot crept forward in -Y direction into flower 1
-    static final Pose FLOWER1       = point(72,   9, 270); // ← TUNE to your flower 1 position
+    // After CASE 4: same spot, turned right 90° again
+    static final Pose AFTER_TURN2   = point(24, -24, 180); // ← TUNE x/y to match AFTER_DRIVE2
 
-    // CASE 7→8: robot drove backward (+Y direction from 270° heading) to shoot
-    static final Pose SHOT_POS1     = point(72, 120, 270); // ← TUNE (must be on red side, far wall area)
+    // CASE 5→6: robot crept straight into flower 1
+    static final Pose FLOWER1       = point( 1, -24, 180); // ← TUNE to your flower 1 position
 
-    // CASE 9→10: flower 2 nav — straight segment 1 from shot pos
-    static final Pose F2_NAV1       = point(48, 120, 270); // ← TUNE
+    // CASE 7→8: robot drove straight (backward) to the far shot position
+    static final Pose SHOT_POS1     = point(110, -24, 180); // ← TUNE
 
-    // CASE 10→11: turn at F2_NAV1
-    static final Pose F2_AFTER_TURN3 = point(48, 120,  0); // ← TUNE x/y to match F2_NAV1
+    // CASE 9→10: turn 180° in place at SHOT_POS1 (calculated, nothing to tune)
+    static final Pose F2_AFTER_TURN = new Pose(SHOT_POS1.x(), SHOT_POS1.y(),
+            SHOT_POS1.heading() + Math.PI);
 
-    // CASE 11→12: flower 2 nav — straight segment 2
-    static final Pose F2_NAV2       = point(48,  32,  0);  // ← TUNE
+    // CASE 10→11: robot drove straight into flower 2 (keep its x/y in line with SHOT_POS1
+    // and the heading equal to SHOT_POS1 + 180 so it is a straight drive)
+    static final Pose FLOWER2       = point(124, -24,   0); // ← TUNE to your flower 2 position
 
-    // CASE 12→13: turn at F2_NAV2
-    static final Pose F2_AFTER_TURN4 = point(48,  32, 270); // ← TUNE x/y to match F2_NAV2
+    // CASE 12→13: robot drove straight (backward) after flower 2 to shoot
+    static final Pose SHOT_POS2     = point(110, -24,   0); // ← TUNE
 
-    // CASE 13→14: robot crept into flower 2
-    static final Pose FLOWER2       = point(48,   9, 270); // ← TUNE to your flower 2 position
-
-    // CASE 15→16: robot drove backward after flower 2 to shoot
-    static final Pose SHOT_POS2     = point(48, 120, 270); // ← TUNE
-
-    // CASE 17→18: park position
-    static final Pose PARK          = point(48, 108, 270); // ← TUNE (must be in red loading zone)
+    // CASE 14→15: park position
+    static final Pose PARK          = point(100, 28,    0); // ← TUNE (must be in red loading zone)
 
     // ===================================================================
     // TIMING CONSTANTS — all times in SECONDS
@@ -134,11 +126,8 @@ public class RedAuto extends OpMode {
     private Path path_turn2;        // right 90° in place
     private Path path_flower1;      // creep into flower 1
     private Path path_cross1;       // backward across field to shot pos 1
-    private Path path_f2_nav1;      // flower-2 approach: straight segment 1
-    private Path path_f2_turn3;     // flower-2 approach: turn 90°
-    private Path path_f2_nav2;      // flower-2 approach: straight segment 2
-    private Path path_f2_turn4;     // flower-2 approach: turn 90°
-    private Path path_flower2;      // creep into flower 2
+    private Path path_f2_turn;      // turn 180° in place at the far shot position
+    private Path path_flower2;      // straight drive into flower 2
     private Path path_cross2;       // drive back after flower 2
     private Path path_park;         // drive to park
 
@@ -159,7 +148,8 @@ public class RedAuto extends OpMode {
 
         follower = Constants.create(hardwareMap);
         follower.holdEnd.set(true); // Pedro 3: replaces followPath(path, true) "hold end"
-        follower.setPose(Field.RED_START);
+        // Wherever the robot is placed is the start: (0, 0, 0), like the Pose Finder.
+        follower.setPose(START);
 
         intakeMotor   = hardwareMap.get(DcMotor.class,   "intakeMotor");
         transferMotor = hardwareMap.get(DcMotor.class,   "transferMotor");
@@ -318,7 +308,7 @@ public class RedAuto extends OpMode {
                 break;
 
             // ---------------------------------------------------------------
-            case 9: // SHOOT FLOWER 1 BALLS: spin up → feed → stop → start flower-2 nav 1
+            case 9: // SHOOT FLOWER 1 BALLS: spin up → feed → stop → start 180° turn in place
             // ---------------------------------------------------------------
                 if (stepTimer.seconds() >= SHOOTER_SPINUP_S) {
                     transferMotor.setPower(TRANSFER_POWER);
@@ -326,82 +316,55 @@ public class RedAuto extends OpMode {
                 }
                 if (stepTimer.seconds() >= SHOOTER_SPINUP_S + COLLECTED_FEED_S) {
                     stopAll();
-                    follower.follow(path_f2_nav1);
+                    follower.follow(path_f2_turn);
                     setStep(10);
                 }
                 break;
 
             // ---------------------------------------------------------------
-            case 10: // TOWARD FLOWER 2 — straight 1: wait for arrival → start turn 90°
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    follower.follow(path_f2_turn3);
-                    setStep(11);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 11: // TURN 90° (flower 2 nav): wait for turn done → straight 2
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    follower.follow(path_f2_nav2);
-                    setStep(12);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 12: // TOWARD FLOWER 2 — straight 2: wait for arrival → start turn 90°
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    follower.follow(path_f2_turn4);
-                    setStep(13);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 13: // TURN 90° (flower 2 nav): wait for turn done → lower dropdown, intake, creep in
+            case 10: // TURN 180°: wait for turn done → lower dropdown, intake, drive into flower 2
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
                     dropdownServo.setPosition(DROPDOWN_DOWN);
                     intakeMotor.setPower(INTAKE_POWER);
                     follower.follow(path_flower2);
-                    setStep(14);
+                    setStep(11);
                 }
                 break;
 
             // ---------------------------------------------------------------
-            case 14: // CREEP INTO FLOWER 2: wait until at flower → start dwell timer
+            case 11: // DRIVE INTO FLOWER 2: wait until at flower → start dwell timer
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
                     stepTimer.reset();
-                    setStep(15);
+                    setStep(12);
                 }
                 break;
 
             // ---------------------------------------------------------------
-            case 15: // DWELL at flower 2: wait → stop intake, raise dropdown, drive back
+            case 12: // DWELL at flower 2: wait → stop intake, raise dropdown, drive back
             // ---------------------------------------------------------------
                 if (stepTimer.seconds() >= INTAKE_DWELL_S) {
                     intakeMotor.setPower(0);
                     dropdownServo.setPosition(DROPDOWN_UP);
                     follower.follow(path_cross2);
-                    setStep(16);
+                    setStep(13);
                 }
                 break;
 
             // ---------------------------------------------------------------
-            case 16: // DRIVE BACK after flower 2: wait for arrival → start shooter spin-up
+            case 13: // DRIVE BACK after flower 2: wait for arrival → start shooter spin-up
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
                     shooterMotor.setPower(SHOOTER_POWER);
                     shooterMotor2.setPower(SHOOTER_POWER);
                     stepTimer.reset();
-                    setStep(17);
+                    setStep(14);
                 }
                 break;
 
             // ---------------------------------------------------------------
-            case 17: // SHOOT FLOWER 2 BALLS: spin up → feed → stop → start park drive
+            case 14: // SHOOT FLOWER 2 BALLS: spin up → feed → stop → start park drive
             // ---------------------------------------------------------------
                 if (stepTimer.seconds() >= SHOOTER_SPINUP_S) {
                     transferMotor.setPower(TRANSFER_POWER);
@@ -410,20 +373,20 @@ public class RedAuto extends OpMode {
                 if (stepTimer.seconds() >= SHOOTER_SPINUP_S + COLLECTED_FEED_S) {
                     stopAll();
                     follower.follow(path_park);
-                    setStep(18);
+                    setStep(15);
                 }
                 break;
 
             // ---------------------------------------------------------------
-            case 18: // DRIVE TO PARK: wait for arrival → done
+            case 15: // DRIVE TO PARK: wait for arrival → done
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
-                    setStep(19);
+                    setStep(16);
                 }
                 break;
 
             // ---------------------------------------------------------------
-            case 19: // DONE
+            case 16: // DONE
             // ---------------------------------------------------------------
                 telemetry.addLine("AUTO COMPLETE");
                 break;
@@ -439,17 +402,14 @@ public class RedAuto extends OpMode {
     // ===================================================================
 
     private void buildPaths() {
-        path_drive1    = line(Field.RED_START, AFTER_DRIVE1).constant(Field.RED_START.heading());
+        path_drive1    = line(START, AFTER_DRIVE1).constant(START.heading());
         path_turn1     = turnPath(AFTER_DRIVE1,   AFTER_TURN1);
         path_drive2    = line(AFTER_TURN1, AFTER_DRIVE2).constant(AFTER_TURN1.heading());
         path_turn2     = turnPath(AFTER_DRIVE2,   AFTER_TURN2);
         path_flower1   = line(AFTER_TURN2, FLOWER1).constant(AFTER_TURN2.heading());
         path_cross1    = line(FLOWER1, SHOT_POS1).constant(FLOWER1.heading());
-        path_f2_nav1   = line(SHOT_POS1, F2_NAV1).constant(SHOT_POS1.heading());
-        path_f2_turn3  = turnPath(F2_NAV1,        F2_AFTER_TURN3);
-        path_f2_nav2   = line(F2_AFTER_TURN3, F2_NAV2).constant(F2_AFTER_TURN3.heading());
-        path_f2_turn4  = turnPath(F2_NAV2,        F2_AFTER_TURN4);
-        path_flower2   = line(F2_AFTER_TURN4, FLOWER2).constant(F2_AFTER_TURN4.heading());
+        path_f2_turn   = turnPath(SHOT_POS1,      F2_AFTER_TURN);
+        path_flower2   = line(F2_AFTER_TURN, FLOWER2).constant(F2_AFTER_TURN.heading());
         path_cross2    = line(FLOWER2, SHOT_POS2).constant(FLOWER2.heading());
         path_park      = line(SHOT_POS2, PARK).constant(SHOT_POS2.heading());
     }
@@ -474,7 +434,9 @@ public class RedAuto extends OpMode {
                 from.x() + 0.5 * Math.cos(h),
                 from.y() + 0.5 * Math.sin(h),
                 h);
-        return line(from, turnEnd);
+        // Explicitly target the new heading: Pedro turns to it and holds (holdEnd) until the
+        // heading is within its end tolerance, so isBusy() stays true until the turn is done.
+        return line(from, turnEnd).constant(h);
     }
 
     /** Stop all motors (drivetrain NOT included — Pedro controls that). */

@@ -38,28 +38,22 @@ import java.util.Locale;
 public class RedAutoPoseFinder extends OpMode {
     private static final String FILE_NAME = "RedAutoPoses.txt";
     private static final double SLOW_SCALE = 0.3;
-    private static final double RED_SIDE_MAX_FIELD_X = Field.CENTER - 10.3; // RedAuto G402 check
     private static final Pose ORIGIN = new Pose(0, 0, 0);
 
-    /** Same names and order as RedAuto's coordinate block. */
+    /** Same names and order as RedAuto's POSES block (START is always 0, 0, 0). */
     private static final String[] NAMES = {
-            "flower1EntryPose", "flower1EndPose", "crossingNearPose",
-            "crossingFarPose", "farShotPose", "flower2EntryPose", "flower2EndPose",
-            "finalShotPose", "parkPose"};
+            "AFTER_DRIVE1", "AFTER_TURN1", "AFTER_DRIVE2", "AFTER_TURN2", "FLOWER1",
+            "SHOT_POS1", "FLOWER2", "SHOT_POS2", "PARK"};
     private static final String[] HINTS = {
-            "just in front of the red-wall FLOWER",
-            "intake at the FLOWER's bottom opening",
-            "first point between red wall and HIVE frame",
-            "second point, on the far half",
-            "end of shot 2 drive: X 117..133.5, Y -13.5..9",
-            "just in front of the far-wall FLOWER",
-            "intake at the FLOWER's bottom opening",
-            "end of shot 3 drive: X 117..133.5, Y -13.5..9",
-            "partly in the red LOADING ZONE"};
-    /** CELL for the shot poses (null = not a shot). Matches RedAuto defaults. */
-    private static final Field.CellSide[] SHOT_CELL = {
-            null, null, null, null, Field.CellSide.FAR,
-            null, null, Field.CellSide.FAR, null};
+            "after the first straight drive (heading unchanged)",
+            "same spot as AFTER_DRIVE1, turned right 90",
+            "after the second straight drive",
+            "same spot as AFTER_DRIVE2, turned right 90",
+            "intake in flower 1 (dropdown down: D-pad right)",
+            "far shot position (robot turns 180 here next)",
+            "intake in flower 2: straight line from SHOT_POS1, heading +180",
+            "second shot position (drive back from flower 2)",
+            "park, partly in the red LOADING ZONE"};
 
     private Hubs hubs;
     private FieldLocalizer localizer;
@@ -204,33 +198,19 @@ public class RedAutoPoseFinder extends OpMode {
     }
 
     private static String line(int i, Pose p) {
-        return String.format(Locale.US, "private final Pose %-16s = point(%.1f, %.1f, %.0f);",
+        return String.format(Locale.US, "static final Pose %-13s = point(%.1f, %.1f, %.0f);",
                 NAMES[i], p.x(), p.y(), degrees0to360(p.heading()));
     }
 
-    /** Checks RedAuto's INIT also makes, so problems show up while you are still on the field. */
-    private static String warning(int i, Pose relative) {
-        Pose p = Field.redStartToField(relative);
-        if (p.x() > RED_SIDE_MAX_FIELD_X) return "too close to / past the field center (off the red side)";
-        Field.CellSide cell = SHOT_CELL[i];
-        if (cell != null) {
-            if (!Field.isOnOpeningSide(p, cell)) {
-                return cell + " shot must end on the " + (cell == Field.CellSide.FAR ? "far" : "audience")
-                        + " half of the field";
-            }
-            Pose aim = Field.cellAimPoint(Alliance.RED, cell);
-            TurretAim.Solution s = TurretAim.solve(p.x(), p.y(), p.heading(), 0, 0, 0, aim.x(), aim.y(),
-                    ServoTurretAim.PIVOT_FORWARD_IN, ServoTurretAim.PIVOT_LEFT_IN, 0, 0, null);
-            double limit = ServoTurretAim.MAX_ANGLE_DEG - 10.0; // same as RedAuto
-            if (s.valid && Math.abs(s.angleDeg) > limit) {
-                return String.format(Locale.US, "turret %.0f deg (> %.0f): face the robot more toward the CELL",
-                        s.angleDeg, limit);
-            }
-            String calibration = ScrimageShooter.calibrationProblem(p, cell);
-            if (calibration != null) return "outside the shot calibration: " + calibration;
-        }
-        if (NAMES[i].equals("parkPose") && (p.x() - 7 >= 11 || p.y() + 7 <= 96 || p.y() - 7 >= 120)) {
-            return "not in the red LOADING ZONE";
+    /**
+     * RedAuto is purely start-relative now (no field positions), so the only check is that a
+     * turn point stays on the spot of the drive before it.
+     */
+    private String warning(int i, Pose p) {
+        int driveBefore = NAMES[i].equals("AFTER_TURN1") ? 0 : NAMES[i].equals("AFTER_TURN2") ? 2 : -1;
+        if (driveBefore >= 0 && recorded[driveBefore] != null
+                && Math.hypot(p.x() - recorded[driveBefore].x(), p.y() - recorded[driveBefore].y()) > 3.0) {
+            return "moved more than 3 in from " + NAMES[driveBefore] + " (a turn should stay in place)";
         }
         return null;
     }
