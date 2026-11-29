@@ -158,6 +158,7 @@ public class RedAuto extends OpMode {
         hubs = new Hubs(hardwareMap);
 
         follower = Constants.create(hardwareMap);
+        follower.holdEnd.set(true); // Pedro 3: replaces followPath(path, true) "hold end"
         follower.setPose(Field.RED_START);
 
         intakeMotor   = hardwareMap.get(DcMotor.class,   "intakeMotor");
@@ -235,14 +236,14 @@ public class RedAuto extends OpMode {
             // ---------------------------------------------------------------
             case 1: // SHOOT PRELOAD: spin up → feed → stop → start drive forward
             // ---------------------------------------------------------------
-                if (stepTimer.getElapsedTimeSeconds() >= SHOOTER_SPINUP_S) {
+                if (stepTimer.seconds() >= SHOOTER_SPINUP_S) {
                     // shooter is at speed — start feeding
                     transferMotor.setPower(TRANSFER_POWER);
                     intakeMotor.setPower(INTAKE_POWER);
                 }
-                if (stepTimer.getElapsedTimeSeconds() >= SHOOTER_SPINUP_S + PRELOAD_FEED_S) {
+                if (stepTimer.seconds() >= SHOOTER_SPINUP_S + PRELOAD_FEED_S) {
                     stopAll();
-                    follower.followPath(path_drive1, true);
+                    follower.follow(path_drive1);
                     setStep(2);
                 }
                 break;
@@ -251,7 +252,7 @@ public class RedAuto extends OpMode {
             case 2: // DRIVE FORWARD: wait for arrival → start turn right 90°
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
-                    follower.followPath(path_turn1, true);
+                    follower.follow(path_turn1);
                     setStep(3);
                 }
                 break;
@@ -260,7 +261,7 @@ public class RedAuto extends OpMode {
             case 3: // TURN RIGHT 90°: wait for turn done → start drive forward
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
-                    follower.followPath(path_drive2, true);
+                    follower.follow(path_drive2);
                     setStep(4);
                 }
                 break;
@@ -269,7 +270,7 @@ public class RedAuto extends OpMode {
             case 4: // DRIVE FORWARD: wait for arrival → start turn right 90°
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
-                    follower.followPath(path_turn2, true);
+                    follower.follow(path_turn2);
                     setStep(5);
                 }
                 break;
@@ -280,7 +281,7 @@ public class RedAuto extends OpMode {
                 if (!follower.isBusy()) {
                     dropdownServo.setPosition(DROPDOWN_DOWN);
                     intakeMotor.setPower(INTAKE_POWER);
-                    follower.followPath(path_flower1, true);
+                    follower.follow(path_flower1);
                     setStep(6);
                 }
                 break;
@@ -297,10 +298,10 @@ public class RedAuto extends OpMode {
             // ---------------------------------------------------------------
             case 7: // DWELL at flower 1: wait → stop intake, raise dropdown, cross field
             // ---------------------------------------------------------------
-                if (stepTimer.getElapsedTimeSeconds() >= INTAKE_DWELL_S) {
+                if (stepTimer.seconds() >= INTAKE_DWELL_S) {
                     intakeMotor.setPower(0);
                     dropdownServo.setPosition(DROPDOWN_UP);
-                    follower.followPath(path_cross1, true);
+                    follower.follow(path_cross1);
                     setStep(8);
                 }
                 break;
@@ -319,13 +320,13 @@ public class RedAuto extends OpMode {
             // ---------------------------------------------------------------
             case 9: // SHOOT FLOWER 1 BALLS: spin up → feed → stop → start flower-2 nav 1
             // ---------------------------------------------------------------
-                if (stepTimer.getElapsedTimeSeconds() >= SHOOTER_SPINUP_S) {
+                if (stepTimer.seconds() >= SHOOTER_SPINUP_S) {
                     transferMotor.setPower(TRANSFER_POWER);
                     intakeMotor.setPower(INTAKE_POWER);
                 }
-                if (stepTimer.getElapsedTimeSeconds() >= SHOOTER_SPINUP_S + COLLECTED_FEED_S) {
+                if (stepTimer.seconds() >= SHOOTER_SPINUP_S + COLLECTED_FEED_S) {
                     stopAll();
-                    follower.followPath(path_f2_nav1, true);
+                    follower.follow(path_f2_nav1);
                     setStep(10);
                 }
                 break;
@@ -334,7 +335,7 @@ public class RedAuto extends OpMode {
             case 10: // TOWARD FLOWER 2 — straight 1: wait for arrival → start turn 90°
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
-                    follower.followPath(path_f2_turn3, true);
+                    follower.follow(path_f2_turn3);
                     setStep(11);
                 }
                 break;
@@ -343,7 +344,7 @@ public class RedAuto extends OpMode {
             case 11: // TURN 90° (flower 2 nav): wait for turn done → straight 2
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
-                    follower.followPath(path_f2_nav2, true);
+                    follower.follow(path_f2_nav2);
                     setStep(12);
                 }
                 break;
@@ -352,7 +353,7 @@ public class RedAuto extends OpMode {
             case 12: // TOWARD FLOWER 2 — straight 2: wait for arrival → start turn 90°
             // ---------------------------------------------------------------
                 if (!follower.isBusy()) {
-                    follower.followPath(path_f2_turn4, true);
+                    follower.follow(path_f2_turn4);
                     setStep(13);
                 }
                 break;
@@ -363,7 +364,7 @@ public class RedAuto extends OpMode {
                 if (!follower.isBusy()) {
                     dropdownServo.setPosition(DROPDOWN_DOWN);
                     intakeMotor.setPower(INTAKE_POWER);
-                    follower.followPath(path_flower2, true);
+                    follower.follow(path_flower2);
                     setStep(14);
                 }
                 break;
@@ -380,10 +381,10 @@ public class RedAuto extends OpMode {
             // ---------------------------------------------------------------
             case 15: // DWELL at flower 2: wait → stop intake, raise dropdown, drive back
             // ---------------------------------------------------------------
-                if (stepTimer.getElapsedTimeSeconds() >= INTAKE_DWELL_S) {
+                if (stepTimer.seconds() >= INTAKE_DWELL_S) {
                     intakeMotor.setPower(0);
                     dropdownServo.setPosition(DROPDOWN_UP);
-                    follower.followPath(path_cross2, true);
+                    follower.follow(path_cross2);
                     setStep(16);
                 }
                 break;
@@ -402,13 +403,13 @@ public class RedAuto extends OpMode {
             // ---------------------------------------------------------------
             case 17: // SHOOT FLOWER 2 BALLS: spin up → feed → stop → start park drive
             // ---------------------------------------------------------------
-                if (stepTimer.getElapsedTimeSeconds() >= SHOOTER_SPINUP_S) {
+                if (stepTimer.seconds() >= SHOOTER_SPINUP_S) {
                     transferMotor.setPower(TRANSFER_POWER);
                     intakeMotor.setPower(INTAKE_POWER);
                 }
-                if (stepTimer.getElapsedTimeSeconds() >= SHOOTER_SPINUP_S + COLLECTED_FEED_S) {
+                if (stepTimer.seconds() >= SHOOTER_SPINUP_S + COLLECTED_FEED_S) {
                     stopAll();
-                    follower.followPath(path_park, true);
+                    follower.follow(path_park);
                     setStep(18);
                 }
                 break;
@@ -438,19 +439,19 @@ public class RedAuto extends OpMode {
     // ===================================================================
 
     private void buildPaths() {
-        path_drive1    = line(Field.RED_START, AFTER_DRIVE1).constant();
+        path_drive1    = line(Field.RED_START, AFTER_DRIVE1).constant(Field.RED_START.heading());
         path_turn1     = turnPath(AFTER_DRIVE1,   AFTER_TURN1);
-        path_drive2    = line(AFTER_TURN1,  AFTER_DRIVE2).constant();
+        path_drive2    = line(AFTER_TURN1, AFTER_DRIVE2).constant(AFTER_TURN1.heading());
         path_turn2     = turnPath(AFTER_DRIVE2,   AFTER_TURN2);
-        path_flower1   = line(AFTER_TURN2,  FLOWER1).constant();
-        path_cross1    = line(FLOWER1,      SHOT_POS1).constant();
-        path_f2_nav1   = line(SHOT_POS1,    F2_NAV1).constant();
+        path_flower1   = line(AFTER_TURN2, FLOWER1).constant(AFTER_TURN2.heading());
+        path_cross1    = line(FLOWER1, SHOT_POS1).constant(FLOWER1.heading());
+        path_f2_nav1   = line(SHOT_POS1, F2_NAV1).constant(SHOT_POS1.heading());
         path_f2_turn3  = turnPath(F2_NAV1,        F2_AFTER_TURN3);
-        path_f2_nav2   = line(F2_AFTER_TURN3, F2_NAV2).constant();
+        path_f2_nav2   = line(F2_AFTER_TURN3, F2_NAV2).constant(F2_AFTER_TURN3.heading());
         path_f2_turn4  = turnPath(F2_NAV2,        F2_AFTER_TURN4);
-        path_flower2   = line(F2_AFTER_TURN4, FLOWER2).constant();
-        path_cross2    = line(FLOWER2,      SHOT_POS2).constant();
-        path_park      = line(SHOT_POS2,    PARK).constant();
+        path_flower2   = line(F2_AFTER_TURN4, FLOWER2).constant(F2_AFTER_TURN4.heading());
+        path_cross2    = line(FLOWER2, SHOT_POS2).constant(FLOWER2.heading());
+        path_park      = line(SHOT_POS2, PARK).constant(SHOT_POS2.heading());
     }
 
     // ===================================================================
