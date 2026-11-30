@@ -37,12 +37,18 @@ public final class ServoTurret {
 
     /** Call only during active loops, after the shared field tracker updates. */
     public void update(RedGoalDistance tracking, boolean togglePressed) {
+        update(tracking.poseIfReady(), tracking.closestRedCellIfReady(), togglePressed);
+    }
+
+    /**
+     * The TeleOp tracking itself, for any FIELD pose source (TeleOp's RedGoalDistance, or the
+     * auto's follower converted to the field). Aims at goal; null pose/goal holds the last command.
+     */
+    public void update(Pose robot, Pose goal, boolean togglePressed) {
         if (togglePressed) enabled = !enabled;
         long now = System.nanoTime();
         double dt = (now - lastNs) / 1e9;
         lastNs = now;
-        Pose robot = tracking.poseIfReady();
-        Pose goal = tracking.closestRedCellIfReady();
         boolean valid = robot != null && goal != null;
         boolean write = aim.update(enabled,
                 valid ? robot.x() : Double.NaN, valid ? robot.y() : Double.NaN,

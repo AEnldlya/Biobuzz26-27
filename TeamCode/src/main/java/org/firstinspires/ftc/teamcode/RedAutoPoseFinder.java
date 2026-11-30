@@ -42,18 +42,20 @@ public class RedAutoPoseFinder extends OpMode {
 
     /** Same names and order as RedAuto's POSES block (START is always 0, 0, 0). */
     private static final String[] NAMES = {
-            "AFTER_DRIVE1", "AFTER_TURN1", "AFTER_DRIVE2", "AFTER_TURN2", "FLOWER1",
-            "SHOT_POS1", "FLOWER2", "SHOT_POS2", "PARK"};
+            "PICKUP1", "STRAFE1", "CROSS1", "NAV1", "FLOWER1",
+            "BACK1", "NAV2", "NAV3", "FLOWER2", "END_POSE"};
+    // Record each at the END of its leg, facing the way the robot drove that leg.
     private static final String[] HINTS = {
-            "after the first straight drive (heading unchanged)",
-            "same spot as AFTER_DRIVE1, turned right 90",
-            "after the second straight drive",
-            "same spot as AFTER_DRIVE2, turned right 90",
-            "intake in flower 1 (dropdown down: D-pad right)",
-            "far shot position (robot turns 180 here next)",
-            "intake in flower 2: straight line from SHOT_POS1, heading +180",
-            "second shot position (drive back from flower 2)",
-            "park, partly in the red LOADING ZONE"};
+            "straight forward, end of the ground pickup (dropdown: Dpad R)",
+            "strafed right from the start (heading unchanged)",
+            "turned 90, end of the drive across the field",
+            "turned 90, end of that straight drive",
+            "turned 90, intake IN flower 1 (RedAuto shoots here)",
+            "backed straight out of flower 1",
+            "turned 90 LEFT, end of that straight drive",
+            "turned 90 LEFT again, end of that straight drive",
+            "turned 90 RIGHT, intake IN flower 2",
+            "near flower 1, after reversing the path (shoots here)"};
 
     private Hubs hubs;
     private FieldLocalizer localizer;
@@ -207,12 +209,20 @@ public class RedAutoPoseFinder extends OpMode {
      * turn point stays on the spot of the drive before it.
      */
     private String warning(int i, Pose p) {
-        int driveBefore = NAMES[i].equals("AFTER_TURN1") ? 0 : NAMES[i].equals("AFTER_TURN2") ? 2 : -1;
-        if (driveBefore >= 0 && recorded[driveBefore] != null
-                && Math.hypot(p.x() - recorded[driveBefore].x(), p.y() - recorded[driveBefore].y()) > 3.0) {
-            return "moved more than 3 in from " + NAMES[driveBefore] + " (a turn should stay in place)";
-        }
-        return null;
+        // RedAuto turns in place before each leg, then drives straight with this pose's heading.
+        // A leg that is not straight (heading vs. direction of travel) is worth a second look.
+        Pose prev = i == 0 ? new Pose(0, 0, 0) : recorded[i - 1];
+        if (prev == null) return null;
+        double dx = p.x() - prev.x(), dy = p.y() - prev.y();
+        if (Math.hypot(dx, dy) < 6.0) return null;
+        double travel = Math.atan2(dy, dx) - p.heading();
+        double off = Math.toDegrees(Math.atan2(Math.sin(travel), Math.cos(travel)));
+        double fromAxis = Math.min(Math.min(Math.abs(off), Math.abs(Math.abs(off) - 90)),
+                Math.abs(Math.abs(off) - 180));
+        return fromAxis > 15
+                ? String.format(Locale.US, "leg from %s is %.0f deg off straight/strafe",
+                        i == 0 ? "START" : NAMES[i - 1], fromAxis)
+                : null;
     }
 
     private void save() {

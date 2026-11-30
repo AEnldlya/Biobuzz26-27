@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.api.Paths.line;
 
+import com.acmerobotics.dashboard.FtcDashboard;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
@@ -9,39 +10,36 @@ import com.pedropathing.utils.Timer;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
- * RED AUTO — Pedro Pathing pose-to-pose, switch/case sequencer.
+ * RED AUTO — start-relative, step-by-step.
  *
- * HOW TO READ:
- *   Each case either STARTS something (immediately advances to next case) or
- *   WAITS for the previous thing to finish (stays here until done, then advances).
+ * THE PATH (one line per step in buildSteps()):
+ *   1. Shoot the 4 preloads where the robot starts.
+ *   2. Drive straight forward with the intake on, picking balls up off the field -> PICKUP1.
+ *   3. Drive back to the start (0, 0, 0) and shoot them.
+ *   4. Strafe right -> STRAFE1.
+ *   5. Turn 90, drive straight across the field -> CROSS1.
+ *   6. Turn 90, drive straight -> NAV1.
+ *   7. Turn 90, drive straight into flower 1 with the intake on -> FLOWER1. Shoot right there.
+ *   8. Drive backwards -> BACK1.
+ *   9. Turn 90 left, drive straight -> NAV2.  Turn 90 left, drive straight -> NAV3.
+ *  10. Turn 90 right, drive straight into flower 2 with the intake on -> FLOWER2.
+ *  11. Drive that path in reverse (back to NAV3, NAV2, BACK1), then to END_POSE near flower 1,
+ *      and shoot (SHOOT_AT_END).
  *
- *   CASE 0  → start preload shooter spin-up
- *   CASE 1  → shooting preload (spin-up → feed → stop) → start drive forward
- *   CASE 2  → driving forward → start turn right 90°
- *   CASE 3  → turning right 90° → start drive forward
- *   CASE 4  → driving forward → start turn right 90°
- *   CASE 5  → turning right 90° → start creep into flower 1 (intake on)
- *   CASE 6  → creeping into flower 1 → dwell so last balls fall in
- *   CASE 7  → dwelling → raise dropdown, stop intake, start drive backward across field
- *   CASE 8  → driving backward across field → start flower-1 shooter spin-up
- *   CASE 9  → shooting flower 1 balls (spin-up → feed → stop) → start 180° turn in place
- *   CASE 10 → turning 180° → lower dropdown, intake on, start straight drive into flower 2
- *   CASE 11 → driving into flower 2 → dwell
- *   CASE 12 → dwelling → raise dropdown, stop intake, start drive back
- *   CASE 13 → driving back → start flower-2 shooter spin-up
- *   CASE 14 → shooting flower 2 balls (spin-up → feed → stop) → start park drive
- *   CASE 15 → driving to park → done
- *   CASE 16 → AUTO COMPLETE
+ * TURNS ARE AUTOMATIC: each drive step first turns in place to its pose's heading if the robot
+ * is not already facing that way, then drives straight holding that heading. So every pose's
+ * heading is simply the heading the robot drives that leg with - exactly what the Pose Finder
+ * records at the end of the leg.
  *
- * TO TUNE POSES: run "Red Auto Pose Finder" and paste the output into the POSES block below.
- * TO TUNE TIMING: change the constants in the TIMING block below.
+ * TURRET + SHOOTER are TeleOp Scrimage's: ServoTurret tracking the closest red CELL, and the
+ * TeleOpShotRegression RPM/hood (ScrimageShooter). Both need the robot's FIELD position, so the
+ * start-relative pose is converted through Field.RED_START = TeleOp's start (57, 9, 180).
+ * Start the robot on TeleOp's start spot for the tracking to be right.
  */
 @Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "TeleOp Scrimage")
 public class RedAuto extends OpMode {
@@ -51,92 +49,115 @@ public class RedAuto extends OpMode {
     // Wherever the robot is placed is START = (0, 0, 0):
     //   +X = forward (the way the robot faced at the start), +Y = left,
     //   heading = degrees turned from the start heading (left/CCW positive).
-    // The numbers below are placeholders: replace every one marked TUNE.
+    // Every UNSET pose must be filled in: the auto will not run until they all are.
     // ===================================================================
 
-    static final Pose START         = point(0, 0, 0);       // always (0, 0, 0)
+    private static final double UNSET = Double.NaN;
+    static final Pose START    = point(0, 0, 0);                 // always (0, 0, 0)
 
-    // After CASE 1: robot drove straight forward (heading unchanged)
-    static final Pose AFTER_DRIVE1  = point(24,  0,   0);  // ← TUNE
+    static final Pose PICKUP1  = point(UNSET, UNSET, UNSET); // straight forward, ground balls
+    static final Pose STRAFE1  = point(UNSET, UNSET, UNSET); // strafed right from the start
+    static final Pose CROSS1   = point(UNSET, UNSET, UNSET); // turn 90, straight across the field
+    static final Pose NAV1     = point(UNSET, UNSET, UNSET); // turn 90, straight
+    static final Pose FLOWER1  = point(UNSET, UNSET, UNSET); // turn 90, straight INTO flower 1
+    static final Pose BACK1    = point(UNSET, UNSET, UNSET); // backed straight out of flower 1
+    static final Pose NAV2     = point(UNSET, UNSET, UNSET); // turn 90 LEFT, straight
+    static final Pose NAV3     = point(UNSET, UNSET, UNSET); // turn 90 LEFT, straight
+    static final Pose FLOWER2  = point(UNSET, UNSET, UNSET); // turn 90 RIGHT, straight INTO flower 2
+    static final Pose END_POSE = point(UNSET, UNSET, UNSET); // near flower 1, after the reverse path
 
-    // After CASE 2: same spot, turned right 90°
-    static final Pose AFTER_TURN1   = point(24,  0, 270);  // ← TUNE x/y to match AFTER_DRIVE1
-
-    // After CASE 3: robot drove straight in the new direction
-    static final Pose AFTER_DRIVE2  = point(24, -24, 270); // ← TUNE
-
-    // After CASE 4: same spot, turned right 90° again
-    static final Pose AFTER_TURN2   = point(24, -24, 180); // ← TUNE x/y to match AFTER_DRIVE2
-
-    // CASE 5→6: robot crept straight into flower 1
-    static final Pose FLOWER1       = point( 1, -24, 180); // ← TUNE to your flower 1 position
-
-    // CASE 7→8: robot drove straight (backward) to the far shot position
-    static final Pose SHOT_POS1     = point(110, -24, 180); // ← TUNE
-
-    // CASE 9→10: turn 180° in place at SHOT_POS1 (calculated, nothing to tune)
-    static final Pose F2_AFTER_TURN = new Pose(SHOT_POS1.x(), SHOT_POS1.y(),
-            SHOT_POS1.heading() + Math.PI);
-
-    // CASE 10→11: robot drove straight into flower 2 (keep its x/y in line with SHOT_POS1
-    // and the heading equal to SHOT_POS1 + 180 so it is a straight drive)
-    static final Pose FLOWER2       = point(124, -24,   0); // ← TUNE to your flower 2 position
-
-    // CASE 12→13: robot drove straight (backward) after flower 2 to shoot
-    static final Pose SHOT_POS2     = point(110, -24,   0); // ← TUNE
-
-    // CASE 14→15: park position
-    static final Pose PARK          = point(100, 28,    0); // ← TUNE (must be in red loading zone)
+    // Shoot the flower-2 balls at END_POSE (the path description ends there; set false to skip).
+    static final boolean SHOOT_AT_END = true;
 
     // ===================================================================
-    // TIMING CONSTANTS — all times in SECONDS
+    // TIMING / POWERS
     // ===================================================================
 
-    static final double SHOOTER_POWER     =  1.0;
-    static final double INTAKE_POWER      = -0.66;
-    static final double TRANSFER_POWER    =  1.0;
-    static final double DROPDOWN_UP       =  0.0;
-    static final double DROPDOWN_DOWN     =  0.83;
+    static final double INTAKE_POWER      = -0.66; // same as TeleOp Scrimage
+    static final double TRANSFER_POWER    =  1.0;  // same as TeleOp Scrimage A button
+    static final double DROPDOWN_UP       =  0.0;  // TeleOp LB
+    static final double DROPDOWN_DOWN     =  0.83; // TeleOp RB
+    static final double DROPDOWN_TRAVEL_S =  0.8;  // full sweep time, same as TeleOp
 
-    static final double SHOOTER_SPINUP_S  = 2.0;  // time for shooter to reach full speed
-    static final double PRELOAD_FEED_S    = 1.5;  // time to feed all 4 preload balls
-    static final double COLLECTED_FEED_S  = 2.0;  // time to feed 4 collected balls
-    static final double INTAKE_DWELL_S    = 0.5;  // dwell after stopping at flower
+    static final double SPINUP_MAX_S      = 2.0;  // longest wait for the flywheels before feeding
+    static final double PRELOAD_FEED_S    = 1.5;  // feed time for the 4 preloads
+    static final double COLLECTED_FEED_S  = 2.0;  // feed time for 4 collected balls
+    static final double INTAKE_DWELL_S    = 1.0;  // intake keeps running after a pickup drive
+    static final double INTAKE_SPEED      = 12.0; // in/s cap while driving with the intake on
+    static final double DRIVE_TIMEOUT_S   = 6.0;  // give up on a drive/turn and carry on
+    static final double TURN_THRESHOLD_DEG = 5.0; // turn in place first if off by more than this
 
     // ===================================================================
-    // HARDWARE
+    // STEPS
+    // ===================================================================
+
+    private enum Kind { SHOOT, DRIVE, INTAKE_DRIVE }
+
+    private static final class Step {
+        final String name;
+        final Kind kind;
+        final Pose target;      // DRIVE / INTAKE_DRIVE
+        final double feedS;     // SHOOT
+
+        Step(String name, Kind kind, Pose target, double feedS) {
+            this.name = name;
+            this.kind = kind;
+            this.target = target;
+            this.feedS = feedS;
+        }
+    }
+
+    private Step[] steps;
+
+    private void buildSteps() {
+        steps = new Step[] {
+                shoot("Shoot preloads", PRELOAD_FEED_S),
+                pickup("Drive forward, pick up off the field", PICKUP1),
+                drive("Back to the start", START),
+                shoot("Shoot ground balls", COLLECTED_FEED_S),
+                drive("Strafe right", STRAFE1),
+                drive("Turn 90, across the field", CROSS1),
+                drive("Turn 90, drive", NAV1),
+                pickup("Turn 90, into flower 1", FLOWER1),
+                shoot("Shoot at flower 1", COLLECTED_FEED_S),
+                drive("Back out of flower 1", BACK1),
+                drive("Turn left 90, drive", NAV2),
+                drive("Turn left 90, drive", NAV3),
+                pickup("Turn right 90, into flower 2", FLOWER2),
+                // Reverse the path: back out along each leg with that leg's heading.
+                drive("Reverse to NAV3", at(NAV3, FLOWER2)),
+                drive("Reverse to NAV2", at(NAV2, NAV3)),
+                drive("Reverse to BACK1", at(BACK1, NAV2)),
+                drive("To END_POSE near flower 1", END_POSE),
+                SHOOT_AT_END ? shoot("Shoot flower 2 balls", COLLECTED_FEED_S) : null,
+        };
+        steps = java.util.Arrays.stream(steps).filter(s -> s != null).toArray(Step[]::new);
+    }
+
+    // ===================================================================
+    // HARDWARE + STATE
     // ===================================================================
 
     private Follower follower;
-    private Hubs     hubs;
+    private Hubs hubs;
+    private DcMotor intakeMotor;
+    private DcMotor transferMotor;
+    private Servo dropdownServo;
+    private ServoTurret turret;
+    private ScrimageShooter shooter;
 
-    private DcMotor   intakeMotor;
-    private DcMotor   transferMotor;
-    private DcMotorEx shooterMotor;
-    private DcMotorEx shooterMotor2;
-    private Servo     dropdownServo;
-
-    // ===================================================================
-    // PATHS — one per movement step, built in buildPaths()
-    // ===================================================================
-
-    private Path path_drive1;       // forward from start
-    private Path path_turn1;        // right 90° in place
-    private Path path_drive2;       // forward in new direction
-    private Path path_turn2;        // right 90° in place
-    private Path path_flower1;      // creep into flower 1
-    private Path path_cross1;       // backward across field to shot pos 1
-    private Path path_f2_turn;      // turn 180° in place at the far shot position
-    private Path path_flower2;      // straight drive into flower 2
-    private Path path_cross2;       // drive back after flower 2
-    private Path path_park;         // drive to park
-
-    // ===================================================================
-    // STATE
-    // ===================================================================
-
-    private int   step = 0;
+    private int stepIndex = 0;
+    private boolean turning;        // DRIVE steps: currently in the turn-in-place phase
+    private boolean dwelling;       // INTAKE_DRIVE: path done, intake still running
+    private boolean feeding;        // SHOOT: feed started
+    private boolean done;
     private final Timer stepTimer = new Timer();
+    private final Timer phaseTimer = new Timer();
+    private String problem;
+
+    private double dropdownTarget = Double.NaN;
+    private double dropdownCommand = DROPDOWN_UP; // starts UP (starting configuration)
+    private long dropdownLastNs;
 
     // ===================================================================
     // LIFECYCLE
@@ -144,310 +165,242 @@ public class RedAuto extends OpMode {
 
     @Override
     public void init() {
+        buildSteps();
+        problem = missingPose();
+        if (problem != null) {
+            telemetry.addLine("WILL NOT RUN - " + problem);
+            telemetry.addLine("Record it with 'Red Auto Pose Finder' and paste it into RedAuto.");
+            telemetry.update();
+            return;
+        }
+        FtcDashboard.getInstance(); // registers the dashboard web page for live Pedro tuning
         hubs = new Hubs(hardwareMap);
-
         follower = Constants.create(hardwareMap);
-        follower.holdEnd.set(true); // Pedro 3: replaces followPath(path, true) "hold end"
+        follower.holdEnd.set(true);
         // Wherever the robot is placed is the start: (0, 0, 0), like the Pose Finder.
         follower.setPose(START);
 
-        intakeMotor   = hardwareMap.get(DcMotor.class,   "intakeMotor");
-        transferMotor = hardwareMap.get(DcMotor.class,   "transferMotor");
-        shooterMotor  = hardwareMap.get(DcMotorEx.class, "shooterMotor");
-        shooterMotor2 = hardwareMap.get(DcMotorEx.class, "shooterMotor2");
-        dropdownServo = hardwareMap.get(Servo.class,     "dropdownServo");
+        intakeMotor = hardwareMap.get(DcMotor.class, "intakeMotor");
+        transferMotor = hardwareMap.get(DcMotor.class, "transferMotor");
+        dropdownServo = hardwareMap.get(Servo.class, "dropdownServo");
+        shooter = new ScrimageShooter(hardwareMap);
+        turret = new ServoTurret(hardwareMap); // centers at 0.5 like TeleOp
+        feedOff();
 
-        shooterMotor.setDirection(DcMotorSimple.Direction.FORWARD);
-        shooterMotor2.setDirection(DcMotorSimple.Direction.REVERSE);
-        shooterMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        shooterMotor2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-
-        stopAll();
-        dropdownServo.setPosition(DROPDOWN_UP);
-
-        buildPaths();
-
-        telemetry.addLine("RED AUTO ready — waiting for START");
+        telemetry.addLine("RED AUTO ready. Robot on TeleOp's start spot (57, 9) facing the red wall.");
         telemetry.update();
     }
 
     @Override
     public void init_loop() {
+        if (problem != null) return;
         hubs.clearCache();
         follower.update();
     }
 
     @Override
     public void start() {
-        setStep(0);
+        if (problem != null) return;
+        shooter.setEnabled(true);
+        enterStep();
     }
 
     @Override
     public void loop() {
+        if (problem != null) {
+            telemetry.addLine("WILL NOT RUN - " + problem);
+            telemetry.update();
+            return;
+        }
+        Constants.applyTuning(); // apply live dashboard tuning changes
         hubs.clearCache();
         follower.update();
 
-        pathSequence();
+        // TeleOp tracking: closest red CELL from the robot's FIELD position.
+        Pose field = Field.redStartToField(follower.pose());
+        Field.CellSide cell = RedGoalDistance.closestRedCell(field);
+        Pose goal = Field.cellAimPoint(Alliance.RED, cell);
+        turret.update(field, goal, false);
+        shooter.update(field, goal, cell);
 
-        telemetry.addData("step", step);
-        telemetry.addData("busy", follower.isBusy());
-        telemetry.addData("pose", "x %.1f  y %.1f  h %.0f°",
-                follower.pose().x(), follower.pose().y(),
-                Math.toDegrees(follower.pose().heading()));
+        if (!done) updateStep();
+        moveDropdown();
+
+        telemetry.addData("Step", done ? "DONE" : (stepIndex + 1) + "/" + steps.length + " "
+                + steps[stepIndex].name + (turning ? " (turning)" : dwelling ? " (intake dwell)" : ""));
+        Pose p = follower.pose();
+        telemetry.addData("Pose from start", "x %.1f  y %.1f  h %.0f", p.x(), p.y(), Math.toDegrees(p.heading()));
+        telemetry.addData("Field pose", "x %.1f  y %.1f  h %.0f  -> %s CELL",
+                field.x(), field.y(), Math.toDegrees(field.heading()), cell);
+        turret.addTelemetry(telemetry);
+        shooter.addTelemetry(telemetry);
         telemetry.update();
     }
 
     @Override
     public void stop() {
-        follower.stop();
-        follower.drivetrain.stop();
-        stopAll();
+        if (follower != null) {
+            follower.stop();
+            follower.drivetrain.stop();
+        }
+        feedOff();
+        if (shooter != null) shooter.stop();
     }
 
     // ===================================================================
-    // PATH SEQUENCE
-    // Each case either:
-    //   - starts an action and immediately advances step, OR
-    //   - waits for a condition, then starts the NEXT action and advances.
+    // STEP LOGIC
     // ===================================================================
 
-    private void pathSequence() {
-        switch (step) {
-
-            // ---------------------------------------------------------------
-            case 0: // → start shooter spin-up for preload
-            // ---------------------------------------------------------------
-                shooterMotor.setPower(SHOOTER_POWER);
-                shooterMotor2.setPower(SHOOTER_POWER);
-                stepTimer.reset();
-                setStep(1);
+    private void enterStep() {
+        Step step = steps[stepIndex];
+        stepTimer.reset();
+        phaseTimer.reset();
+        turning = false;
+        dwelling = false;
+        feeding = false;
+        feedOff();
+        Pose from = follower.pose();
+        switch (step.kind) {
+            case SHOOT:
+                follower.hold(from); // shoot right where the robot is
                 break;
-
-            // ---------------------------------------------------------------
-            case 1: // SHOOT PRELOAD: spin up → feed → stop → start drive forward
-            // ---------------------------------------------------------------
-                if (stepTimer.seconds() >= SHOOTER_SPINUP_S) {
-                    // shooter is at speed — start feeding
-                    transferMotor.setPower(TRANSFER_POWER);
-                    intakeMotor.setPower(INTAKE_POWER);
+            case INTAKE_DRIVE:
+                dropdownTarget = DROPDOWN_DOWN;
+                intakeMotor.setPower(INTAKE_POWER);
+                // fall through: turn first if needed, then drive
+            case DRIVE:
+                if (Math.abs(angleDiffDeg(step.target.heading(), from.heading())) > TURN_THRESHOLD_DEG) {
+                    turning = true;
+                    follower.follow(turnPath(from, step.target.heading()));
+                } else {
+                    startDrive(step, from);
                 }
-                if (stepTimer.seconds() >= SHOOTER_SPINUP_S + PRELOAD_FEED_S) {
-                    stopAll();
-                    follower.follow(path_drive1);
-                    setStep(2);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 2: // DRIVE FORWARD: wait for arrival → start turn right 90°
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    follower.follow(path_turn1);
-                    setStep(3);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 3: // TURN RIGHT 90°: wait for turn done → start drive forward
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    follower.follow(path_drive2);
-                    setStep(4);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 4: // DRIVE FORWARD: wait for arrival → start turn right 90°
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    follower.follow(path_turn2);
-                    setStep(5);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 5: // TURN RIGHT 90°: wait for turn done → lower dropdown, intake, creep in
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    dropdownServo.setPosition(DROPDOWN_DOWN);
-                    intakeMotor.setPower(INTAKE_POWER);
-                    follower.follow(path_flower1);
-                    setStep(6);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 6: // CREEP INTO FLOWER 1: wait until at flower → start dwell timer
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    stepTimer.reset();
-                    setStep(7);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 7: // DWELL at flower 1: wait → stop intake, raise dropdown, cross field
-            // ---------------------------------------------------------------
-                if (stepTimer.seconds() >= INTAKE_DWELL_S) {
-                    intakeMotor.setPower(0);
-                    dropdownServo.setPosition(DROPDOWN_UP);
-                    follower.follow(path_cross1);
-                    setStep(8);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 8: // DRIVE BACKWARD ACROSS FIELD: wait for arrival → start shooter spin-up
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    shooterMotor.setPower(SHOOTER_POWER);
-                    shooterMotor2.setPower(SHOOTER_POWER);
-                    stepTimer.reset();
-                    setStep(9);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 9: // SHOOT FLOWER 1 BALLS: spin up → feed → stop → start 180° turn in place
-            // ---------------------------------------------------------------
-                if (stepTimer.seconds() >= SHOOTER_SPINUP_S) {
-                    transferMotor.setPower(TRANSFER_POWER);
-                    intakeMotor.setPower(INTAKE_POWER);
-                }
-                if (stepTimer.seconds() >= SHOOTER_SPINUP_S + COLLECTED_FEED_S) {
-                    stopAll();
-                    follower.follow(path_f2_turn);
-                    setStep(10);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 10: // TURN 180°: wait for turn done → lower dropdown, intake, drive into flower 2
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    dropdownServo.setPosition(DROPDOWN_DOWN);
-                    intakeMotor.setPower(INTAKE_POWER);
-                    follower.follow(path_flower2);
-                    setStep(11);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 11: // DRIVE INTO FLOWER 2: wait until at flower → start dwell timer
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    stepTimer.reset();
-                    setStep(12);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 12: // DWELL at flower 2: wait → stop intake, raise dropdown, drive back
-            // ---------------------------------------------------------------
-                if (stepTimer.seconds() >= INTAKE_DWELL_S) {
-                    intakeMotor.setPower(0);
-                    dropdownServo.setPosition(DROPDOWN_UP);
-                    follower.follow(path_cross2);
-                    setStep(13);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 13: // DRIVE BACK after flower 2: wait for arrival → start shooter spin-up
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    shooterMotor.setPower(SHOOTER_POWER);
-                    shooterMotor2.setPower(SHOOTER_POWER);
-                    stepTimer.reset();
-                    setStep(14);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 14: // SHOOT FLOWER 2 BALLS: spin up → feed → stop → start park drive
-            // ---------------------------------------------------------------
-                if (stepTimer.seconds() >= SHOOTER_SPINUP_S) {
-                    transferMotor.setPower(TRANSFER_POWER);
-                    intakeMotor.setPower(INTAKE_POWER);
-                }
-                if (stepTimer.seconds() >= SHOOTER_SPINUP_S + COLLECTED_FEED_S) {
-                    stopAll();
-                    follower.follow(path_park);
-                    setStep(15);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 15: // DRIVE TO PARK: wait for arrival → done
-            // ---------------------------------------------------------------
-                if (!follower.isBusy()) {
-                    setStep(16);
-                }
-                break;
-
-            // ---------------------------------------------------------------
-            case 16: // DONE
-            // ---------------------------------------------------------------
-                telemetry.addLine("AUTO COMPLETE");
                 break;
         }
     }
 
-    // ===================================================================
-    // BUILD PATHS
-    //
-    // Straight paths use .constant() so the robot does NOT rotate while moving.
-    // Turn paths are a tiny move (0.5 in) in the new heading direction —
-    //   this gives Pedro a valid non-zero path and acts as a point turn.
-    // ===================================================================
+    private void startDrive(Step step, Pose from) {
+        Path path = line(from, step.target).constant(step.target.heading());
+        if (step.kind == Kind.INTAKE_DRIVE) {
+            path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(INTAKE_SPEED));
+        }
+        follower.follow(path);
+        phaseTimer.reset();
+    }
 
-    private void buildPaths() {
-        path_drive1    = line(START, AFTER_DRIVE1).constant(START.heading());
-        path_turn1     = turnPath(AFTER_DRIVE1,   AFTER_TURN1);
-        path_drive2    = line(AFTER_TURN1, AFTER_DRIVE2).constant(AFTER_TURN1.heading());
-        path_turn2     = turnPath(AFTER_DRIVE2,   AFTER_TURN2);
-        path_flower1   = line(AFTER_TURN2, FLOWER1).constant(AFTER_TURN2.heading());
-        path_cross1    = line(FLOWER1, SHOT_POS1).constant(FLOWER1.heading());
-        path_f2_turn   = turnPath(SHOT_POS1,      F2_AFTER_TURN);
-        path_flower2   = line(F2_AFTER_TURN, FLOWER2).constant(F2_AFTER_TURN.heading());
-        path_cross2    = line(FLOWER2, SHOT_POS2).constant(FLOWER2.heading());
-        path_park      = line(SHOT_POS2, PARK).constant(SHOT_POS2.heading());
+    private void updateStep() {
+        Step step = steps[stepIndex];
+        switch (step.kind) {
+            case SHOOT:
+                // Shoot no matter what: wait only for the flywheels (capped), then feed.
+                if (!feeding && (shooter.readyToShoot() || stepTimer.seconds() >= SPINUP_MAX_S)) {
+                    transferMotor.setPower(TRANSFER_POWER);
+                    intakeMotor.setPower(INTAKE_POWER);
+                    feeding = true;
+                    phaseTimer.reset();
+                }
+                if (feeding && phaseTimer.seconds() >= step.feedS) next();
+                break;
+
+            case DRIVE:
+            case INTAKE_DRIVE:
+                boolean pathDone = !follower.isBusy() || phaseTimer.seconds() >= DRIVE_TIMEOUT_S;
+                if (turning) {
+                    if (pathDone) {
+                        turning = false;
+                        startDrive(step, follower.pose());
+                    }
+                } else if (step.kind == Kind.INTAKE_DRIVE) {
+                    if (!dwelling && pathDone) {
+                        dwelling = true;
+                        phaseTimer.reset();
+                    } else if (dwelling && phaseTimer.seconds() >= INTAKE_DWELL_S) {
+                        intakeMotor.setPower(0);
+                        dropdownTarget = DROPDOWN_UP;
+                        next();
+                    }
+                } else if (pathDone) {
+                    next();
+                }
+                break;
+        }
+    }
+
+    private void next() {
+        stepIndex++;
+        if (stepIndex >= steps.length) {
+            stepIndex = steps.length - 1;
+            done = true;
+            feedOff();
+            shooter.stop();
+            follower.hold(follower.pose());
+            return;
+        }
+        enterStep();
     }
 
     // ===================================================================
     // HELPERS
     // ===================================================================
 
-    /** Convenience: build a Pose from x, y, heading-in-degrees. */
     private static Pose point(double x, double y, double headingDeg) {
         return new Pose(x, y, Math.toRadians(headingDeg));
     }
 
-    /**
-     * Point turn: creates a tiny (0.5-inch) path in the new heading direction.
-     * This gives Pedro a valid non-zero path while acting as a rotation in place.
-     * Pedro's heading controller does the rotation; the tiny translation is negligible.
-     */
-    private static Path turnPath(Pose from, Pose to) {
-        double h = to.heading();
-        Pose turnEnd = new Pose(
-                from.x() + 0.5 * Math.cos(h),
-                from.y() + 0.5 * Math.sin(h),
-                h);
-        // Explicitly target the new heading: Pedro turns to it and holds (holdEnd) until the
-        // heading is within its end tolerance, so isBusy() stays true until the turn is done.
-        return line(from, turnEnd).constant(h);
+    /** Position of `position`, driven with the heading of `headingFrom` (for reversing a leg). */
+    private static Pose at(Pose position, Pose headingFrom) {
+        return new Pose(position.x(), position.y(), headingFrom.heading());
     }
 
-    /** Stop all motors (drivetrain NOT included — Pedro controls that). */
-    private void stopAll() {
-        intakeMotor.setPower(0);
-        transferMotor.setPower(0);
-        shooterMotor.setPower(0);
-        shooterMotor2.setPower(0);
+    /** Turn in place: a tiny 0.5 in path that targets the new heading (team's turnPath). */
+    private static Path turnPath(Pose from, double heading) {
+        Pose turnEnd = new Pose(from.x() + 0.5 * Math.cos(heading),
+                from.y() + 0.5 * Math.sin(heading), heading);
+        return line(from, turnEnd).constant(heading);
     }
 
-    private void setStep(int s) {
-        step = s;
+    private static double angleDiffDeg(double a, double b) {
+        return Math.toDegrees(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    }
+
+    private String missingPose() {
+        String[] names = {"PICKUP1", "STRAFE1", "CROSS1", "NAV1", "FLOWER1", "BACK1",
+                "NAV2", "NAV3", "FLOWER2", "END_POSE"};
+        Pose[] poses = {PICKUP1, STRAFE1, CROSS1, NAV1, FLOWER1, BACK1, NAV2, NAV3, FLOWER2, END_POSE};
+        for (int i = 0; i < poses.length; i++) {
+            if (!FieldLocalizer.isFinite(poses[i])) return names[i] + " is not filled in (UNSET)";
+        }
+        return null;
+    }
+
+    private void feedOff() {
+        if (intakeMotor != null) intakeMotor.setPower(0);
+        if (transferMotor != null) transferMotor.setPower(0);
+    }
+
+    /** Same sweep as TeleOp Scrimage: full 0 <-> 0.83 travel in DROPDOWN_TRAVEL_S. */
+    private void moveDropdown() {
+        if (Double.isNaN(dropdownTarget)) return;
+        long now = System.nanoTime();
+        double dt = dropdownLastNs == 0 ? 0.02 : Math.min(0.05, (now - dropdownLastNs) / 1e9);
+        dropdownLastNs = now;
+        double error = dropdownTarget - dropdownCommand;
+        if (error == 0.0) return;
+        double maxStep = Math.abs(DROPDOWN_DOWN - DROPDOWN_UP) / DROPDOWN_TRAVEL_S * dt;
+        dropdownCommand = Math.abs(error) <= maxStep ? dropdownTarget
+                : dropdownCommand + Math.copySign(maxStep, error);
+        dropdownServo.setPosition(dropdownCommand);
+    }
+
+    private static Step shoot(String name, double feedS) {
+        return new Step(name, Kind.SHOOT, null, feedS);
+    }
+
+    private static Step drive(String name, Pose target) {
+        return new Step(name, Kind.DRIVE, target, 0);
+    }
+
+    private static Step pickup(String name, Pose target) {
+        return new Step(name, Kind.INTAKE_DRIVE, target, 0);
     }
 }
