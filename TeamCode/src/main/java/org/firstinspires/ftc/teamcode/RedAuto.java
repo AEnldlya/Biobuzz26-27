@@ -20,9 +20,9 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * THE PATH (one line per step in buildSteps()):
  *   1. Shoot the 4 preloads where the robot starts.
  *   2. Drive straight forward with the intake on, picking balls up off the field -> PICKUP1.
- *   3. Drive back to the start (0, 0, 0) and shoot them.
+ *   3. Drive back to the start (0, 0, 0) (no shot here).
  *   4. Strafe right -> STRAFE1.
- *   5. Turn 90, drive straight across the field -> CROSS1.
+ *   5. Turn 90, drive straight across the field -> CROSS1, and shoot the ground balls there.
  *   6. Turn 90, drive straight -> NAV1.
  *   7. Turn 90, drive straight into flower 1 with the intake on -> FLOWER1. Shoot right there.
  *   8. Drive backwards -> BACK1.
@@ -55,16 +55,16 @@ public class RedAuto extends OpMode {
     private static final double UNSET = Double.NaN;
     static final Pose START    = point(0, 0, 0);                 // always (0, 0, 0)
 
-    static final Pose PICKUP1  = point(47, -3, 0); // straight forward, ground balls
+    static final Pose PICKUP1  = point(47, -0, 0); // straight forward, ground balls
     static final Pose STRAFE1  = point(-4, -11.4, 90); // strafed right from the start
     static final Pose CROSS1   = point(-11.5, -100, 90); // turn 90, straight across the field
-    static final Pose NAV1     = point(-20, -100, 0); // turn 90, straight
-    static final Pose FLOWER1  = point(-20, -110, 90); // turn 90, straight INTO flower 1
-    static final Pose BACK1    = point(-24, -100, 90); // backed straight out of flower 1
-    static final Pose NAV2     = point(-24, -105, 0); // turn 90 LEFT, straight
-    static final Pose NAV3     = point(24, -80, -90); // turn 90 LEFT, straight
-    static final Pose FLOWER2  = point(-40.2, -70, 0); // turn 90 RIGHT, straight INTO flower 2
-    static final Pose END_POSE = point(-20, -100, 0); // near flower 1, after the reverse path
+    static final Pose NAV1     = point(0, -100, 0); // turn 90, straight
+    static final Pose FLOWER1  = point(0, -110, 90); // turn 90, straight INTO flower 1
+    static final Pose BACK1    = point(0, -100, 90); // backed straight out of flower 1
+    static final Pose NAV2     = point(10, -105, 0); // turn 90 LEFT, straight
+    static final Pose NAV3     = point(10, -80, -90); // turn 90 LEFT, straight
+    static final Pose FLOWER2  = point(47, -70, 0); // turn 90 RIGHT, straight INTO flower 2
+    static final Pose END_POSE = point(0, -100, 0); // near flower 1, after the reverse path
 
     // Shoot the flower-2 balls at END_POSE (the path description ends there; set false to skip).
     static final boolean SHOOT_AT_END = true;
@@ -113,9 +113,9 @@ public class RedAuto extends OpMode {
                 shoot("Shoot preloads", PRELOAD_FEED_S),
                 pickup("Drive forward, pick up off the field", PICKUP1),
                 drive("Back to the start", START),
-                shoot("Shoot ground balls", COLLECTED_FEED_S),
                 drive("Strafe right", STRAFE1),
                 drive("Turn 90, across the field", CROSS1),
+                shoot("Shoot ground balls at CROSS1", COLLECTED_FEED_S),
                 drive("Turn 90, drive", NAV1),
                 pickup("Turn 90, into flower 1", FLOWER1),
                 shoot("Shoot at flower 1", COLLECTED_FEED_S),
