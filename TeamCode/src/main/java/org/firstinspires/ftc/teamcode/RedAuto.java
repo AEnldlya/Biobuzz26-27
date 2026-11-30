@@ -20,9 +20,9 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * THE PATH (one line per step in buildSteps()):
  *   1. Shoot the 4 preloads where the robot starts.
  *   2. Drive straight forward with the intake on, picking balls up off the field -> PICKUP1.
- *   3. Drive back to the start (0, 0, 0) (no shot here).
+ *   3. Drive back to the start (0, 0, 0), no shot and no stop (moves on within 3 in).
  *   4. Strafe right -> STRAFE1.
- *   5. Turn 90, drive straight across the field -> CROSS1, and shoot the ground balls there.
+ *   5. Turn 90, drive straight across the field with the intake on -> CROSS1, shoot there.
  *   6. Turn 90, drive straight -> NAV1.
  *   7. Turn 90, drive straight into flower 1 with the intake on -> FLOWER1. Shoot right there.
  *   8. Drive backwards -> BACK1.
@@ -58,11 +58,11 @@ public class RedAuto extends OpMode {
     static final Pose PICKUP1  = point(47, -0, 0); // straight forward, ground balls
     static final Pose STRAFE1  = point(-4, -11.4, 90); // strafed right from the start
     static final Pose CROSS1   = point(-11.5, -100, 90); // turn 90, straight across the field
-    static final Pose NAV1     = point(0, -100, 0); // turn 90, straight
-    static final Pose FLOWER1  = point(0, -110, 90); // turn 90, straight INTO flower 1
-    static final Pose BACK1    = point(0, -100, 90); // backed straight out of flower 1
-    static final Pose NAV2     = point(10, -105, 0); // turn 90 LEFT, straight
-    static final Pose NAV3     = point(10, -80, -90); // turn 90 LEFT, straight
+    static final Pose NAV1     = point(10, -100, 0); // turn 90, straight
+    static final Pose FLOWER1  = point(10, -117, 90); // turn 90, straight INTO flower 1
+    static final Pose BACK1    = point(20, -100, 90); // backed straight out of flower 1
+    static final Pose NAV2     = point(20, -105, 0); // turn 90 LEFT, straight
+    static final Pose NAV3     = point(20, -80, -90); // turn 90 LEFT, straight
     static final Pose FLOWER2  = point(47, -70, 0); // turn 90 RIGHT, straight INTO flower 2
     static final Pose END_POSE = point(0, -100, 0); // near flower 1, after the reverse path
 
@@ -84,6 +84,8 @@ public class RedAuto extends OpMode {
     static final double COLLECTED_FEED_S  = 2.0;  // feed time for 4 collected balls
     static final double INTAKE_DWELL_S    = 1.0;  // intake keeps running after a pickup drive
     static final double DRIVE_TIMEOUT_S   = 6.0;  // give up on a drive/turn and carry on
+    // "Pass-through" drives move on once this close, instead of stopping and settling on the point.
+    static final double PASS_THROUGH_IN   = 3.0;
     static final double TURN_THRESHOLD_DEG = 5.0; // turn in place first if off by more than this
 
     // ===================================================================
@@ -97,12 +99,16 @@ public class RedAuto extends OpMode {
         final Kind kind;
         final Pose target;      // DRIVE / INTAKE_DRIVE
         final double feedS;     // SHOOT
+        final boolean dwell;    // INTAKE_DRIVE: keep intaking INTAKE_DWELL_S after arriving
+        final boolean passThrough; // DRIVE: move on within PASS_THROUGH_IN, no stop/settle
 
-        Step(String name, Kind kind, Pose target, double feedS) {
+        Step(String name, Kind kind, Pose target, double feedS, boolean dwell, boolean passThrough) {
             this.name = name;
             this.kind = kind;
             this.target = target;
             this.feedS = feedS;
+            this.dwell = dwell;
+            this.passThrough = passThrough;
         }
     }
 
@@ -112,9 +118,9 @@ public class RedAuto extends OpMode {
         steps = new Step[] {
                 shoot("Shoot preloads", PRELOAD_FEED_S),
                 pickup("Drive forward, pick up off the field", PICKUP1),
-                drive("Back to the start", START),
+                driveThrough("Back to the start (no stop)", START),
                 drive("Strafe right", STRAFE1),
-                drive("Turn 90, across the field", CROSS1),
+                intakeDrive("Turn 90, across the field, intake on", CROSS1),
                 shoot("Shoot ground balls at CROSS1", COLLECTED_FEED_S),
                 drive("Turn 90, drive", NAV1),
                 pickup("Turn 90, into flower 1", FLOWER1),
@@ -302,6 +308,11 @@ public class RedAuto extends OpMode {
             case DRIVE:
             case INTAKE_DRIVE:
                 boolean pathDone = !follower.isBusy() || phaseTimer.seconds() >= DRIVE_TIMEOUT_S;
+                if (!turning && step.passThrough) {
+                    Pose p = follower.pose();
+                    pathDone |= Math.hypot(step.target.x() - p.x(), step.target.y() - p.y())
+                            <= PASS_THROUGH_IN;
+                }
                 if (turning) {
                     if (pathDone) {
                         turning = false;
@@ -311,7 +322,7 @@ public class RedAuto extends OpMode {
                     if (!dwelling && pathDone) {
                         dwelling = true;
                         phaseTimer.reset();
-                    } else if (dwelling && phaseTimer.seconds() >= INTAKE_DWELL_S) {
+                    } else if (dwelling && (!step.dwell || phaseTimer.seconds() >= INTAKE_DWELL_S)) {
                         intakeMotor.setPower(0);
                         dropdownTarget = DROPDOWN_UP;
                         next();
@@ -390,14 +401,25 @@ public class RedAuto extends OpMode {
     }
 
     private static Step shoot(String name, double feedS) {
-        return new Step(name, Kind.SHOOT, null, feedS);
+        return new Step(name, Kind.SHOOT, null, feedS, false, false);
     }
 
     private static Step drive(String name, Pose target) {
-        return new Step(name, Kind.DRIVE, target, 0);
+        return new Step(name, Kind.DRIVE, target, 0, false, false);
     }
 
+    /** Drive that moves on as soon as it is within PASS_THROUGH_IN (no stop and settle). */
+    private static Step driveThrough(String name, Pose target) {
+        return new Step(name, Kind.DRIVE, target, 0, false, true);
+    }
+
+    /** Pickup: dropdown down + intake on while driving, then keep intaking INTAKE_DWELL_S. */
     private static Step pickup(String name, Pose target) {
-        return new Step(name, Kind.INTAKE_DRIVE, target, 0);
+        return new Step(name, Kind.INTAKE_DRIVE, target, 0, true, false);
+    }
+
+    /** Dropdown down + intake on while driving, no dwell at the end. */
+    private static Step intakeDrive(String name, Pose target) {
+        return new Step(name, Kind.INTAKE_DRIVE, target, 0, false, false);
     }
 }
