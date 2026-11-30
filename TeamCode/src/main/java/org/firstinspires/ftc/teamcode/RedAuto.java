@@ -55,16 +55,16 @@ public class RedAuto extends OpMode {
     private static final double UNSET = Double.NaN;
     static final Pose START    = point(0, 0, 0);                 // always (0, 0, 0)
 
-    static final Pose PICKUP1  = point(UNSET, UNSET, UNSET); // straight forward, ground balls
-    static final Pose STRAFE1  = point(UNSET, UNSET, UNSET); // strafed right from the start
-    static final Pose CROSS1   = point(UNSET, UNSET, UNSET); // turn 90, straight across the field
-    static final Pose NAV1     = point(UNSET, UNSET, UNSET); // turn 90, straight
-    static final Pose FLOWER1  = point(UNSET, UNSET, UNSET); // turn 90, straight INTO flower 1
-    static final Pose BACK1    = point(UNSET, UNSET, UNSET); // backed straight out of flower 1
-    static final Pose NAV2     = point(UNSET, UNSET, UNSET); // turn 90 LEFT, straight
-    static final Pose NAV3     = point(UNSET, UNSET, UNSET); // turn 90 LEFT, straight
-    static final Pose FLOWER2  = point(UNSET, UNSET, UNSET); // turn 90 RIGHT, straight INTO flower 2
-    static final Pose END_POSE = point(UNSET, UNSET, UNSET); // near flower 1, after the reverse path
+    static final Pose PICKUP1  = point(47, -3, 0); // straight forward, ground balls
+    static final Pose STRAFE1  = point(-4, -11.4, 90); // strafed right from the start
+    static final Pose CROSS1   = point(-11.5, -100, 90); // turn 90, straight across the field
+    static final Pose NAV1     = point(-20, -100, 0); // turn 90, straight
+    static final Pose FLOWER1  = point(-20, -110, 90); // turn 90, straight INTO flower 1
+    static final Pose BACK1    = point(-24, -100, 90); // backed straight out of flower 1
+    static final Pose NAV2     = point(-24, -105, 0); // turn 90 LEFT, straight
+    static final Pose NAV3     = point(24, -80, -90); // turn 90 LEFT, straight
+    static final Pose FLOWER2  = point(-40.2, -70, 0); // turn 90 RIGHT, straight INTO flower 2
+    static final Pose END_POSE = point(-20, -100, 0); // near flower 1, after the reverse path
 
     // Shoot the flower-2 balls at END_POSE (the path description ends there; set false to skip).
     static final boolean SHOOT_AT_END = true;
@@ -83,7 +83,6 @@ public class RedAuto extends OpMode {
     static final double PRELOAD_FEED_S    = 1.5;  // feed time for the 4 preloads
     static final double COLLECTED_FEED_S  = 2.0;  // feed time for 4 collected balls
     static final double INTAKE_DWELL_S    = 1.0;  // intake keeps running after a pickup drive
-    static final double INTAKE_SPEED      = 12.0; // in/s cap while driving with the intake on
     static final double DRIVE_TIMEOUT_S   = 6.0;  // give up on a drive/turn and carry on
     static final double TURN_THRESHOLD_DEG = 5.0; // turn in place first if off by more than this
 
@@ -280,10 +279,8 @@ public class RedAuto extends OpMode {
     }
 
     private void startDrive(Step step, Pose from) {
+        // Intake drives run at the same speed as every other drive (no slow-down).
         Path path = line(from, step.target).constant(step.target.heading());
-        if (step.kind == Kind.INTAKE_DRIVE) {
-            path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(INTAKE_SPEED));
-        }
         follower.follow(path);
         phaseTimer.reset();
     }
