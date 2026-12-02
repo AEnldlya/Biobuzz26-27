@@ -83,7 +83,9 @@ public class RedAuto extends OpMode {
     static final double PRELOAD_FEED_S    = 1.5;  // feed time for the 4 preloads
     static final double COLLECTED_FEED_S  = 2.0;  // feed time for 4 collected balls
     static final double INTAKE_DWELL_S    = 1.0;  // intake keeps running after a pickup drive
-    static final double INTAKE_SPEED      = 12.0; // in/s cap for pickup drives (ground + flowers)
+    // Approaching balls/flowers (pickup drives) runs at 2/3 of normal top speed (~37 in/s).
+    static final double INTAKE_SPEED_FRACTION = 2.0 / 3.0;
+    static final double CREEP_SPEED       = 12.0; // in/s for the final creep into a FLOWER
     // Flower pickups creep straight ahead up to this far, slowly, until pressed on the FLOWER.
     static final double FLOWER_CREEP_IN       = 12.0;
     static final double FLOWER_CREEP_TIMEOUT_S = 2.0;
@@ -114,7 +116,7 @@ public class RedAuto extends OpMode {
         final double feedS;     // SHOOT
         final boolean dwell;    // INTAKE_DRIVE: keep intaking INTAKE_DWELL_S after arriving
         final boolean passThrough; // DRIVE: move on within PASS_THROUGH_IN, no stop/settle
-        boolean slow;           // INTAKE_DRIVE: capped at INTAKE_SPEED
+        boolean slow;           // INTAKE_DRIVE: capped at INTAKE_SPEED_FRACTION of top speed
         boolean creep;          // INTAKE_DRIVE: creep into the FLOWER after arriving
 
         Step(String name, Kind kind, Pose target, double feedS, boolean dwell, boolean passThrough) {
@@ -317,13 +319,23 @@ public class RedAuto extends OpMode {
         phaseTimer.reset();
     }
 
-    /** Pickups run at INTAKE_SPEED; the second half of the auto at 2/3 speed; lower one wins. */
-    private Path withSpeedCap(Path path, boolean slow) {
-        double cap = Double.POSITIVE_INFINITY;
-        if (stepIndex >= slowFromIndex) cap = SECOND_HALF_SPEED_FRACTION * Constants.maxForwardVelocity;
-        if (slow) cap = Math.min(cap, INTAKE_SPEED);
+    /**
+     * Pickup approaches run at INTAKE_SPEED_FRACTION of top speed; the second half of the auto
+     * at SECOND_HALF_SPEED_FRACTION; extraCap (e.g. the flower creep) limits it further.
+     * The lowest cap wins.
+     */
+    private Path withSpeedCap(Path path, boolean slow, double extraCap) {
+        double cap = extraCap;
+        if (stepIndex >= slowFromIndex) {
+            cap = Math.min(cap, SECOND_HALF_SPEED_FRACTION * Constants.maxForwardVelocity);
+        }
+        if (slow) cap = Math.min(cap, INTAKE_SPEED_FRACTION * Constants.maxForwardVelocity);
         return Double.isInfinite(cap) ? path
                 : path.with(Constants.foresightConfig.maxVelocityConstraint.at(cap));
+    }
+
+    private Path withSpeedCap(Path path, boolean slow) {
+        return withSpeedCap(path, slow, Double.POSITIVE_INFINITY);
     }
 
     /**
@@ -335,7 +347,7 @@ public class RedAuto extends OpMode {
         Pose from = follower.pose();
         Pose ahead = new Pose(from.x() + FLOWER_CREEP_IN * Math.cos(from.heading()),
                 from.y() + FLOWER_CREEP_IN * Math.sin(from.heading()), from.heading());
-        follower.follow(withSpeedCap(line(from, ahead).constant(from.heading()), true));
+        follower.follow(withSpeedCap(line(from, ahead).constant(from.heading()), true, CREEP_SPEED));
         creeping = true;
         stalledSinceS = -1;
         phaseTimer.reset();
