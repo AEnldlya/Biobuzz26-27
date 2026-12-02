@@ -83,6 +83,13 @@ public class RedAuto extends OpMode {
     static final double PRELOAD_FEED_S    = 1.5;  // feed time for the 4 preloads
     static final double COLLECTED_FEED_S  = 2.0;  // feed time for 4 collected balls
     static final double INTAKE_DWELL_S    = 1.0;  // intake keeps running after a pickup drive
+    static final double INTAKE_SPEED      = 12.0; // in/s cap for pickup drives (ground + flowers)
+    // Flower pickups creep straight ahead up to this far, slowly, until pressed on the FLOWER.
+    static final double FLOWER_CREEP_IN       = 12.0;
+    static final double FLOWER_CREEP_TIMEOUT_S = 2.0;
+    static final double STALL_SPEED   = 2.0;  // in/s: slower than this counts as stopped
+    static final double STALL_IGNORE_S = 0.3; // ignore "stopped" while the creep is starting
+    static final double STALL_TIME_S  = 0.25; // stopped this long = pressed against the FLOWER
     static final double DRIVE_TIMEOUT_S   = 6.0;  // give up on a drive/turn and carry on
     // "Pass-through" drives move on once this close, instead of stopping and settling on the point.
     static final double PASS_THROUGH_IN   = 3.0;
@@ -107,6 +114,8 @@ public class RedAuto extends OpMode {
         final double feedS;     // SHOOT
         final boolean dwell;    // INTAKE_DRIVE: keep intaking INTAKE_DWELL_S after arriving
         final boolean passThrough; // DRIVE: move on within PASS_THROUGH_IN, no stop/settle
+        boolean slow;           // INTAKE_DRIVE: capped at INTAKE_SPEED
+        boolean creep;          // INTAKE_DRIVE: creep into the FLOWER after arriving
 
         Step(String name, Kind kind, Pose target, double feedS, boolean dwell, boolean passThrough) {
             this.name = name;
@@ -130,12 +139,12 @@ public class RedAuto extends OpMode {
                 intakeDrive("Turn 90, across the field, intake on", CROSS1),
                 shoot("Shoot ground balls at CROSS1", COLLECTED_FEED_S),
                 drive("Turn 90, drive", NAV1),
-                pickup("Turn 90, into flower 1", FLOWER1),
+                flowerPickup("Turn 90, into flower 1", FLOWER1),
                 shoot("Shoot at flower 1", COLLECTED_FEED_S),
                 drive("Back out of flower 1", BACK1),
                 drive("Turn left 90, drive", NAV2),
                 drive("Turn left 90, drive", NAV3),
-                pickup("Turn right 90, into flower 2", FLOWER2),
+                flowerPickup("Turn right 90, into flower 2", FLOWER2),
                 // Reverse the path: back out along each leg with that leg's heading.
                 drive("Reverse to NAV3", at(NAV3, FLOWER2)),
                 drive("Reverse to NAV2", at(NAV2, NAV3)),
@@ -165,6 +174,8 @@ public class RedAuto extends OpMode {
     private int stepIndex = 0;
     private boolean turning;        // DRIVE steps: currently in the turn-in-place phase
     private boolean dwelling;       // INTAKE_DRIVE: path done, intake still running
+    private boolean creeping;       // flower pickup: creeping in until pressed on the FLOWER
+    private double stalledSinceS = -1;
     private boolean feeding;        // SHOOT: feed started
     private boolean done;
     private final Timer stepTimer = new Timer();
@@ -247,7 +258,7 @@ public class RedAuto extends OpMode {
         telemetry.addData("AUTO time", "%.1f s of 30%s", autoTimer.seconds(),
                 stepIndex >= slowFromIndex ? "  (2/3 speed)" : "");
         telemetry.addData("Step", done ? "DONE" : (stepIndex + 1) + "/" + steps.length + " "
-                + steps[stepIndex].name + (turning ? " (turning)" : dwelling ? " (intake dwell)" : ""));
+                + steps[stepIndex].name + (turning ? " (turning)" : creeping ? " (creeping into flower)" : dwelling ? " (intake dwell)" : ""));
         Pose p = follower.pose();
         telemetry.addData("Pose from start", "x %.1f  y %.1f  h %.0f", p.x(), p.y(), Math.toDegrees(p.heading()));
         telemetry.addData("Field pose", "x %.1f  y %.1f  h %.0f  -> %s CELL",
@@ -277,6 +288,7 @@ public class RedAuto extends OpMode {
         phaseTimer.reset();
         turning = false;
         dwelling = false;
+        creeping = false;
         feeding = false;
         feedOff();
         Pose from = follower.pose();
@@ -300,15 +312,46 @@ public class RedAuto extends OpMode {
     }
 
     private void startDrive(Step step, Pose from) {
-        // Intake drives run at the same speed as every other drive (no intake slow-down).
-        Path path = line(from, step.target).constant(step.target.heading());
-        if (stepIndex >= slowFromIndex) {
-            // Second half of the auto: 2/3 of the robot's top speed.
-            path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(
-                    SECOND_HALF_SPEED_FRACTION * Constants.maxForwardVelocity));
-        }
-        follower.follow(path);
+        follower.follow(withSpeedCap(line(from, step.target).constant(step.target.heading()),
+                step.slow));
         phaseTimer.reset();
+    }
+
+    /** Pickups run at INTAKE_SPEED; the second half of the auto at 2/3 speed; lower one wins. */
+    private Path withSpeedCap(Path path, boolean slow) {
+        double cap = Double.POSITIVE_INFINITY;
+        if (stepIndex >= slowFromIndex) cap = SECOND_HALF_SPEED_FRACTION * Constants.maxForwardVelocity;
+        if (slow) cap = Math.min(cap, INTAKE_SPEED);
+        return Double.isInfinite(cap) ? path
+                : path.with(Constants.foresightConfig.maxVelocityConstraint.at(cap));
+    }
+
+    /**
+     * Flower pickups: after reaching the flower pose, creep straight ahead (the way the robot
+     * faces) with the intake on until it is pressed against the FLOWER, so the pickup still
+     * works if the recorded pose stops a few inches short.
+     */
+    private void startCreep() {
+        Pose from = follower.pose();
+        Pose ahead = new Pose(from.x() + FLOWER_CREEP_IN * Math.cos(from.heading()),
+                from.y() + FLOWER_CREEP_IN * Math.sin(from.heading()), from.heading());
+        follower.follow(withSpeedCap(line(from, ahead).constant(from.heading()), true));
+        creeping = true;
+        stalledSinceS = -1;
+        phaseTimer.reset();
+    }
+
+    /** Creep done: Pedro finished, the robot stalled against the FLOWER, or it timed out. */
+    private boolean creepDone() {
+        double t = phaseTimer.seconds();
+        if (!follower.isBusy() || t >= FLOWER_CREEP_TIMEOUT_S) return true;
+        boolean stopped = Math.hypot(follower.velocity().vx, follower.velocity().vy) < STALL_SPEED;
+        if (t < STALL_IGNORE_S || !stopped) {
+            stalledSinceS = -1;
+            return false;
+        }
+        if (stalledSinceS < 0) stalledSinceS = t;
+        return t - stalledSinceS >= STALL_TIME_S;
     }
 
     private void updateStep() {
@@ -345,9 +388,20 @@ public class RedAuto extends OpMode {
                         startDrive(step, follower.pose());
                     }
                 } else if (step.kind == Kind.INTAKE_DRIVE) {
-                    if (!dwelling && pathDone) {
-                        dwelling = true;
-                        phaseTimer.reset();
+                    if (creeping) {
+                        if (creepDone()) {
+                            creeping = false;
+                            follower.hold(follower.pose()); // stay pressed in place, intake on
+                            dwelling = true;
+                            phaseTimer.reset();
+                        }
+                    } else if (!dwelling && pathDone) {
+                        if (step.creep) {
+                            startCreep();
+                        } else {
+                            dwelling = true;
+                            phaseTimer.reset();
+                        }
                     } else if (dwelling && (!step.dwell || phaseTimer.seconds() >= INTAKE_DWELL_S)) {
                         intakeMotor.setPower(0);
                         dropdownTarget = DROPDOWN_UP;
@@ -441,7 +495,16 @@ public class RedAuto extends OpMode {
 
     /** Pickup: dropdown down + intake on while driving, then keep intaking INTAKE_DWELL_S. */
     private static Step pickup(String name, Pose target) {
-        return new Step(name, Kind.INTAKE_DRIVE, target, 0, true, false);
+        Step step = new Step(name, Kind.INTAKE_DRIVE, target, 0, true, false);
+        step.slow = true;
+        return step;
+    }
+
+    /** Flower pickup: slow drive to the flower pose, creep in until pressed on it, then dwell. */
+    private static Step flowerPickup(String name, Pose target) {
+        Step step = pickup(name, target);
+        step.creep = true;
+        return step;
     }
 
     /** Dropdown down + intake on while driving, no dwell at the end. */
