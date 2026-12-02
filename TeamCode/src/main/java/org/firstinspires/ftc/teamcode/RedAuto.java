@@ -38,7 +38,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *
  * TURRET + SHOOTER are TeleOp Scrimage's: ServoTurret tracking the closest red CELL, and the
  * TeleOpShotRegression RPM/hood (ScrimageShooter). Both need the robot's FIELD position, so the
- * start-relative pose is converted through Field.RED_START = TeleOp's start (57, 9, 180).
+ * start-relative pose is converted through Field.RED_START = TeleOp's start (57, 7, 180).
  * Start the robot on TeleOp's start spot for the tracking to be right.
  */
 @Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "TeleOp Scrimage")
@@ -55,11 +55,11 @@ public class RedAuto extends OpMode {
     private static final double UNSET = Double.NaN;
     static final Pose START    = point(0, 0, 0);                 // always (0, 0, 0)
 
-    static final Pose PICKUP1  = point(47, -0, 0); // straight forward, ground balls
+    static final Pose PICKUP1  = point(47, -1.6, 2); // straight forward, ground balls
     static final Pose STRAFE1  = point(-4, -11.4, 90); // strafed right from the start
-    static final Pose CROSS1   = point(-11.5, -100, 90); // turn 90, straight across the field
-    static final Pose NAV1     = point(10, -100, 0); // turn 90, straight
-    static final Pose FLOWER1  = point(10, -117, 90); // turn 90, straight INTO flower 1
+    static final Pose CROSS1   = point(-11.5, -110, -90); // turn 90, straight across the field
+    static final Pose NAV1     = point(14, -100, 0); // turn 90, straight
+    static final Pose FLOWER1  = point(14, -117, -90); // turn 90, straight INTO flower 1
     static final Pose BACK1    = point(20, -100, 90); // backed straight out of flower 1
     static final Pose NAV2     = point(20, -105, 0); // turn 90 LEFT, straight
     static final Pose NAV3     = point(20, -80, -90); // turn 90 LEFT, straight
@@ -86,6 +86,12 @@ public class RedAuto extends OpMode {
     static final double DRIVE_TIMEOUT_S   = 6.0;  // give up on a drive/turn and carry on
     // "Pass-through" drives move on once this close, instead of stopping and settling on the point.
     static final double PASS_THROUGH_IN   = 3.0;
+    // A turn in place counts as done within this many degrees, or after TURN_TIMEOUT_S.
+    static final double TURN_DONE_DEG     = 4.0;
+    static final double TURN_TIMEOUT_S    = 2.0;
+    // Second half of the auto (every drive after this step) runs at this fraction of top speed.
+    static final String HALFWAY_STEP = "Shoot ground balls at CROSS1";
+    static final double SECOND_HALF_SPEED_FRACTION = 2.0 / 3.0;
     static final double TURN_THRESHOLD_DEG = 5.0; // turn in place first if off by more than this
 
     // ===================================================================
@@ -113,6 +119,7 @@ public class RedAuto extends OpMode {
     }
 
     private Step[] steps;
+    private int slowFromIndex;      // first step of the 2/3-speed second half
 
     private void buildSteps() {
         steps = new Step[] {
@@ -137,6 +144,10 @@ public class RedAuto extends OpMode {
                 SHOOT_AT_END ? shoot("Shoot flower 2 balls", COLLECTED_FEED_S) : null,
         };
         steps = java.util.Arrays.stream(steps).filter(s -> s != null).toArray(Step[]::new);
+        slowFromIndex = steps.length;
+        for (int i = 0; i < steps.length; i++) {
+            if (steps[i].name.equals(HALFWAY_STEP)) slowFromIndex = i + 1;
+        }
     }
 
     // ===================================================================
@@ -158,6 +169,7 @@ public class RedAuto extends OpMode {
     private boolean done;
     private final Timer stepTimer = new Timer();
     private final Timer phaseTimer = new Timer();
+    private final Timer autoTimer = new Timer();   // seconds since START (AUTO is 30 s)
     private String problem;
 
     private double dropdownTarget = Double.NaN;
@@ -192,7 +204,7 @@ public class RedAuto extends OpMode {
         turret = new ServoTurret(hardwareMap); // centers at 0.5 like TeleOp
         feedOff();
 
-        telemetry.addLine("RED AUTO ready. Robot on TeleOp's start spot (57, 9) facing the red wall.");
+        telemetry.addLine("RED AUTO ready. Robot on TeleOp's start spot (57, 7) facing the red wall.");
         telemetry.update();
     }
 
@@ -206,6 +218,7 @@ public class RedAuto extends OpMode {
     @Override
     public void start() {
         if (problem != null) return;
+        autoTimer.reset();
         shooter.setEnabled(true);
         enterStep();
     }
@@ -231,6 +244,8 @@ public class RedAuto extends OpMode {
         if (!done) updateStep();
         moveDropdown();
 
+        telemetry.addData("AUTO time", "%.1f s of 30%s", autoTimer.seconds(),
+                stepIndex >= slowFromIndex ? "  (2/3 speed)" : "");
         telemetry.addData("Step", done ? "DONE" : (stepIndex + 1) + "/" + steps.length + " "
                 + steps[stepIndex].name + (turning ? " (turning)" : dwelling ? " (intake dwell)" : ""));
         Pose p = follower.pose();
@@ -285,8 +300,13 @@ public class RedAuto extends OpMode {
     }
 
     private void startDrive(Step step, Pose from) {
-        // Intake drives run at the same speed as every other drive (no slow-down).
+        // Intake drives run at the same speed as every other drive (no intake slow-down).
         Path path = line(from, step.target).constant(step.target.heading());
+        if (stepIndex >= slowFromIndex) {
+            // Second half of the auto: 2/3 of the robot's top speed.
+            path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(
+                    SECOND_HALF_SPEED_FRACTION * Constants.maxForwardVelocity));
+        }
         follower.follow(path);
         phaseTimer.reset();
     }
@@ -314,7 +334,13 @@ public class RedAuto extends OpMode {
                             <= PASS_THROUGH_IN;
                 }
                 if (turning) {
-                    if (pathDone) {
+                    // Turn is done once the heading is close: don't wait for Pedro's full settle
+                    // (that could sit for the whole timeout with the dropdown down). The drive
+                    // holds the heading and corrects the last few degrees while it moves.
+                    double headingError = Math.abs(angleDiffDeg(step.target.heading(),
+                            follower.pose().heading()));
+                    if (headingError <= TURN_DONE_DEG || !follower.isBusy()
+                            || phaseTimer.seconds() >= TURN_TIMEOUT_S) {
                         turning = false;
                         startDrive(step, follower.pose());
                     }
