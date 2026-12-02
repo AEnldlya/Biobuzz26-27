@@ -57,7 +57,7 @@ public class RedAuto extends OpMode {
 
     static final Pose PICKUP1  = point(47, -1.6, 2); // straight forward, ground balls
     static final Pose STRAFE1  = point(-4, -11.4, 90); // strafed right from the start
-    static final Pose CROSS1   = point(-11.5, -110, -90); // turn 90, straight across the field
+    static final Pose CROSS1   = point(-5.5, -110, -90); // turn 90, straight across the field
     static final Pose NAV1     = point(14, -100, 0); // turn 90, straight
     static final Pose FLOWER1  = point(14, -117, -90); // turn 90, straight INTO flower 1
     static final Pose BACK1    = point(20, -100, 90); // backed straight out of flower 1
