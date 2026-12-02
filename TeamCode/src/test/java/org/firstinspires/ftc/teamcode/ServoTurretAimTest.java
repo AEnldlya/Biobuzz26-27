@@ -7,6 +7,14 @@ public final class ServoTurretAimTest {
     private static int checks;
 
     public static void main(String[] args) {
+        Pose options = RedGoalDistance.driverResetPose(false);
+        Pose share = RedGoalDistance.driverResetPose(true);
+        near(options.x(), 9.1, "Options reset X");
+        near(options.y(), 7.1, "Options reset Y");
+        near(share.x(), 9.1, "Share reset X");
+        near(share.y(), 135.9, "Share reset Y");
+        near(options.heading(), Math.PI, "Options resets heading to 180 degrees");
+        near(share.heading(), Math.PI, "Share resets heading to 180 degrees");
         ServoTurretAim aim = new ServoTurretAim();
         near(aim.servo1Position(), .5, "servo 1 forward neutral");
         near(aim.servo2Position(), .5, "servo 2 forward neutral");
@@ -29,14 +37,14 @@ public final class ServoTurretAimTest {
         near(aim.commandDeg(), 45, "translation updates bearing");
 
         Pose goal = Field.cellAimPoint(Alliance.RED, Field.CellSide.AUDIENCE);
-        for (int i = 0; i < 200; i++) aim.update(true, 57, 9, Math.PI, goal.x(), goal.y(), .02);
+        for (int i = 0; i < 200; i++) aim.update(true, 57, 7, Math.PI, goal.x(), goal.y(), .02);
         near(ServoTurretAim.pivotX(57, Math.PI), 58.5, "rear pivot moves toward field +X at heading 180");
-        near(ServoTurretAim.pivotY(9, Math.PI), 9, "start pivot Y");
-        near(aim.commandDeg(), 90.89517371021107, "measured pivot requires about 90.895 CW, no extra 90-degree offset");
-        near(RedGoalDistance.distanceFromTurret(new Pose(57, 9, Math.PI), goal), 48.00585901741577, "display uses same pivot as aim");
+        near(ServoTurretAim.pivotY(7, Math.PI), 7, "start pivot Y");
+        near(aim.commandDeg(), 90.85937224364469, "measured pivot requires about 90.859 CW, no extra 90-degree offset");
+        near(RedGoalDistance.distanceFromTurret(new Pose(57, 7, Math.PI), goal), 50.00562468362934, "display uses same pivot as aim");
         check(aim.servo1Position() > .79 && aim.servo1Position() < .80, "starting servo 1 position");
         near(aim.servo1Position(), aim.servo2Position(), "paired positions match at starting aim");
-        check(RedGoalDistance.closestRedCell(new Pose(57, 9)) == Field.CellSide.AUDIENCE, "starting nearest goal");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 7)) == Field.CellSide.AUDIENCE, "starting nearest goal");
         check(RedGoalDistance.closestRedCell(new Pose(57, 130)) == Field.CellSide.FAR, "switch to far cell across field");
         check(RedGoalDistance.closestRedCell(new Pose(57, 72)) == Field.CellSide.AUDIENCE, "deterministic equal-distance tie");
         check(RedGoalDistance.closestRedCell(new Pose(57, 72, Math.PI / 2)) == Field.CellSide.AUDIENCE, "nearest uses rear pivot when facing north");

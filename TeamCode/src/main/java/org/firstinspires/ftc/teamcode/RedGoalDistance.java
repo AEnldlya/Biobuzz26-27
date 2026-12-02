@@ -22,30 +22,37 @@ public final class RedGoalDistance {
     }
 
     public void update() {
-        update(false);
+        update(false, false);
     }
 
-    /** resetPressed must be a new button press, not the held-button state. */
-    public void update(boolean resetPressed) {
+    /** Button arguments must be new presses, not held-button states. */
+    public void update(boolean optionsPressed, boolean sharePressed) {
         hubs.clearCache();
         localizer.update();
-        if (resetPressed) {
-            // Write after the read so aim/shot code cannot consume the pre-reset sample.
-            // setPose changes X/Y/heading; it does not recalibrate the IMU.
-            localizer.setPose(startingPose());
+        if (optionsPressed || sharePressed) {
+            // Options wins simultaneous presses. Both anchors face the same direction as the starting pose.
+            boolean farSide = !optionsPressed && sharePressed;
+            Pose reset = driverResetPose(farSide);
+            // Write after reading so aim/shot code cannot consume the pre-reset sample.
+            localizer.setPose(reset);
             resetRequests++;
-            lastReset = "start (57, 9)";
+            lastReset = String.format("%s (%.1f, %.1f), heading 180 deg",
+                    farSide ? "Share" : "Options", reset.x(), reset.y());
         }
     }
 
+    static Pose driverResetPose(boolean farSide) {
+        return new Pose(9.1, farSide ? 135.9 : 7.1, startingPose().heading());
+    }
+
     static Pose startingPose() {
-        return new Pose(57.0, 9.0, Math.toRadians(180.0));
+        return new Pose(57.0, 7.0, Math.toRadians(180.0));
     }
 
     // Robot footprint for corner resets: 14 in wide, 15 in long (see ServoTurretAim).
     private static final double HALF_WIDTH_IN = 7.0;
     private static final double HALF_LENGTH_IN = 7.5;
-    private String lastReset = "start (57, 9)";
+    private String lastReset = "start (57, 7)";
 
     /**
      * Re-anchor odometry with the robot pushed SQUARE into a field corner (both bumpers flat on
@@ -109,7 +116,7 @@ public final class RedGoalDistance {
     }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addLine("Gamepad 1 Start/Menu: reset at (57, 9) in, facing 180 deg. Stop moving first.");
+        telemetry.addLine("Gamepad 1 Options: (9.1, 7.1) | Share: (9.1, 135.9) in. Heading 180 deg; stop moving first.");
         telemetry.addLine("Gamepad 2 corner resets (push robot square into the corner first):");
         telemetry.addLine("  A red wall+audience | X red wall+far | Y blue wall+far | B blue wall+audience");
         telemetry.addData("Position resets / last", "%d / %s", resetRequests, lastReset);

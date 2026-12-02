@@ -114,16 +114,16 @@ public class TeleOpScrimage extends OpMode {
         telemetry.addLine("Dropdown: left bumper = 0, right bumper = 0.83");
         goalDistance = new RedGoalDistance(hardwareMap);
         servoTurret = new ServoTurret(hardwareMap);
-        telemetry.addLine("Turret centered at 0.5 / 0.5; START enables nearest-red-cell auto aim. Back pauses.");
-        telemetry.addLine("Goal tracking starts at (57, 9), heading 180 deg. Keep still during INIT.");
-        telemetry.addLine("Gamepad 1 Start/Menu: reset Pinpoint when parked at that start pose.");
+        telemetry.addLine("Turret centered at 0.5 / 0.5; START enables nearest-red-cell auto aim. Gamepad 2 Share pauses.");
+        telemetry.addLine("Goal tracking starts at (57, 7), heading 180 deg. Keep still during INIT.");
+        telemetry.addLine("Gamepad 1 Options: reset (9.1, 7.1); Share: reset (9.1, 135.9). Both set heading 180 deg.");
         telemetry.update();
     }
 
     @Override
     public void init_loop() {
         telemetry.addData("Shooter controller build", SHOOTER_CONTROL_BUILD);
-        goalDistance.update(gamepad1.startWasPressed());
+        goalDistance.update(gamepad1.startWasPressed(), gamepad1.backWasPressed());
         goalDistance.checkCornerResets(gamepad2);
         updateShotSettings();
         addShotTelemetry();
@@ -134,10 +134,10 @@ public class TeleOpScrimage extends OpMode {
 
     @Override
     public void loop() {
-        goalDistance.update(gamepad1.startWasPressed());
+        goalDistance.update(gamepad1.startWasPressed(), gamepad1.backWasPressed());
         goalDistance.checkCornerResets(gamepad2);
         updateShotSettings();
-        servoTurret.update(goalDistance, gamepad1.backWasPressed());
+        servoTurret.update(goalDistance, gamepad2.backWasPressed());
         double forward = -gamepad1.left_stick_y;
         double strafe = gamepad1.left_stick_x;
         double turn = gamepad1.right_stick_x;

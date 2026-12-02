@@ -19,9 +19,9 @@ public final class TeleOpShotRegressionTest {
         near(fit.rpm(),3120,"initial nominal RPM");
         near(fit.aimPosition(),.08,"initial hood preset");
         check(!fit.hasLiveGeometry() && fit.status().contains("PRESET"),"initial preset marked");
-        fit.updatePose(57,9,Math.PI,GX,GY,true);
-        near(fit.distanceIn(),48.00585901741577,"same starting pivot distance as turret tracking");
-        near(fit.approachDeg(),-.89517371021107,"field approach sign at start");
+        fit.updatePose(57,7,Math.PI,GX,GY,true);
+        near(fit.distanceIn(),50.00562468362934,"same starting pivot distance as turret tracking");
+        near(fit.approachDeg(),-0.8593722436446809,"field approach sign at start");
         check(fit.hasLiveGeometry() && !fit.isExtrapolated(),"start has live calibrated geometry");
 
         // Same physical pivot and target despite different chassis headings.

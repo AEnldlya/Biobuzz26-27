@@ -19,7 +19,7 @@ public final class FieldLocalizerTest {
         FieldLocalizer localizer = new FieldLocalizer(source, status::get, clock::get);
         Pose start = RedGoalDistance.startingPose();
         near(start.x(), 57, "starting X");
-        near(start.y(), 9, "starting Y");
+        near(start.y(), 7, "starting Y");
         near(start.heading(), Math.PI, "starting heading in radians");
 
         source.nextPose = new Pose(90, 50, 0.4);
@@ -61,7 +61,7 @@ public final class FieldLocalizerTest {
         check(source.recalibrations == 0, "pose resets never trigger IMU recalibration");
 
         source.failNextWrite = true;
-        localizer.setPose(new Pose(57, 9, Math.PI));
+        localizer.setPose(start);
         check(!localizer.isReady(), "failed position write is not accepted");
         localizer.update();
         check(!localizer.isReady(), "retried position write still needs fresh read");

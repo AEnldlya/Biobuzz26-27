@@ -103,15 +103,15 @@ public class BiobuzzMotorControl extends OpMode {
         telemetry.addLine("Right/left bumper: rotateServo2 +/- 10 degrees (0 to 160)");
         goalDistance = new RedGoalDistance(hardwareMap);
         servoTurret = new ServoTurret(hardwareMap);
-        telemetry.addLine("Turret centered at 0.5 / 0.5; START enables nearest-red-cell auto aim. Back pauses.");
-        telemetry.addLine("Goal tracking starts at (57, 9), heading 180 deg. Keep still during INIT.");
-        telemetry.addLine("Gamepad 1 Start/Menu: reset Pinpoint when parked at that start pose.");
+        telemetry.addLine("Turret centered at 0.5 / 0.5; START enables nearest-red-cell auto aim. Gamepad 2 Share pauses.");
+        telemetry.addLine("Goal tracking starts at (57, 7), heading 180 deg. Keep still during INIT.");
+        telemetry.addLine("Gamepad 1 Options: reset (9.1, 7.1); Share: reset (9.1, 135.9). Both set heading 180 deg.");
         telemetry.update();
     }
 
     @Override
     public void init_loop() {
-        goalDistance.update(gamepad1.startWasPressed());
+        goalDistance.update(gamepad1.startWasPressed(), gamepad1.backWasPressed());
         goalDistance.checkCornerResets(gamepad2);
         telemetry.addData("Dropdown servo command (0 to 1)", "%.2f", dropdownPosition);
         goalDistance.addTelemetry(telemetry);
@@ -121,9 +121,9 @@ public class BiobuzzMotorControl extends OpMode {
 
     @Override
     public void loop() {
-        goalDistance.update(gamepad1.startWasPressed());
+        goalDistance.update(gamepad1.startWasPressed(), gamepad1.backWasPressed());
         goalDistance.checkCornerResets(gamepad2);
-        servoTurret.update(goalDistance, gamepad1.backWasPressed());
+        servoTurret.update(goalDistance, gamepad2.backWasPressed());
         // Keep the last selected feed direction until another button is pressed.
         if (gamepad1.b) {
             feedPower = 0.0;

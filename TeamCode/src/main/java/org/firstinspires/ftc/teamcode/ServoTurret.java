@@ -105,7 +105,7 @@ public final class ServoTurret {
                 aim.bearingDeg(), aim.reachableDeg(), aim.commandDeg());
         telemetry.addData("Turret servo commands 1 / 2", "%.4f / %.4f",
                 aim.servo1Position(), aim.servo2Position());
-        telemetry.addLine("Back: pause/resume turret aim. Commanded angle is not measured feedback.");
+        telemetry.addLine("Gamepad 2 Share: pause/resume turret aim. Commanded angle is not measured feedback.");
         if (aim.status() == ServoTurretAim.Status.TRAVEL_LIMIT) {
             telemetry.addLine("Goal outside turret travel: turn the robot to bring it within range.");
         }

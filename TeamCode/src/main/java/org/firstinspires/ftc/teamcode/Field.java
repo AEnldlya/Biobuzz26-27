@@ -39,10 +39,10 @@ public final class Field {
     // the red side (x < 72), TOUCHING a perimeter wall, not in the LOADING ZONE or a FLOWER.
     // The robot is 15 in long, so facing +Y with its back on the audience wall the center is
     // y = 7.5 (y = 9 left a 1.5 in gap = not touching). x = 48 is ~48 in from the red CELL.
-    // Now the SAME start TeleOp Scrimage tracks from (RedGoalDistance.startingPose): (57, 9),
-    // facing 180 deg (toward the red wall), ~48 in from the red audience CELL. RED AUTO starts
+    // Now the SAME start TeleOp Scrimage tracks from (RedGoalDistance.startingPose): (57, 7),
+    // facing 180 deg (toward the red wall), ~50 in from the red audience CELL. RED AUTO starts
     // here, so its start-relative path converts to the field for turret tracking.
-    public static Pose RED_START = new Pose(57, 9, Math.toRadians(180));
+    public static Pose RED_START = new Pose(57, 7, Math.toRadians(180));
 
     private Field() {
     }
