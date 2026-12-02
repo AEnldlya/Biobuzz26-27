@@ -98,9 +98,8 @@ public class RedAuto extends OpMode {
     // A turn in place counts as done within this many degrees, or after TURN_TIMEOUT_S.
     static final double TURN_DONE_DEG     = 4.0;
     static final double TURN_TIMEOUT_S    = 2.0;
-    // Second half of the auto (every drive after this step) runs at this fraction of top speed.
-    static final String HALFWAY_STEP = "Shoot ground balls at CROSS1";
-    static final double SECOND_HALF_SPEED_FRACTION = 2.0 / 3.0;
+    // EVERY drive in the auto runs at this fraction of top speed (2/3 = ~37 in/s).
+    static final double DRIVE_SPEED_FRACTION = 2.0 / 3.0;
     static final double TURN_THRESHOLD_DEG = 5.0; // turn in place first if off by more than this
 
     // ===================================================================
@@ -130,7 +129,6 @@ public class RedAuto extends OpMode {
     }
 
     private Step[] steps;
-    private int slowFromIndex;      // first step of the 2/3-speed second half
 
     private void buildSteps() {
         steps = new Step[] {
@@ -155,10 +153,6 @@ public class RedAuto extends OpMode {
                 SHOOT_AT_END ? shoot("Shoot flower 2 balls", COLLECTED_FEED_S) : null,
         };
         steps = java.util.Arrays.stream(steps).filter(s -> s != null).toArray(Step[]::new);
-        slowFromIndex = steps.length;
-        for (int i = 0; i < steps.length; i++) {
-            if (steps[i].name.equals(HALFWAY_STEP)) slowFromIndex = i + 1;
-        }
     }
 
     // ===================================================================
@@ -257,8 +251,7 @@ public class RedAuto extends OpMode {
         if (!done) updateStep();
         moveDropdown();
 
-        telemetry.addData("AUTO time", "%.1f s of 30%s", autoTimer.seconds(),
-                stepIndex >= slowFromIndex ? "  (2/3 speed)" : "");
+        telemetry.addData("AUTO time", "%.1f s of 30", autoTimer.seconds());
         telemetry.addData("Step", done ? "DONE" : (stepIndex + 1) + "/" + steps.length + " "
                 + steps[stepIndex].name + (turning ? " (turning)" : creeping ? " (creeping into flower)" : dwelling ? " (intake dwell)" : ""));
         Pose p = follower.pose();
@@ -320,15 +313,12 @@ public class RedAuto extends OpMode {
     }
 
     /**
-     * Pickup approaches run at INTAKE_SPEED_FRACTION of top speed; the second half of the auto
-     * at SECOND_HALF_SPEED_FRACTION; extraCap (e.g. the flower creep) limits it further.
+     * Every drive runs at DRIVE_SPEED_FRACTION of top speed; pickup approaches at
+     * INTAKE_SPEED_FRACTION; extraCap (e.g. the flower creep) limits it further.
      * The lowest cap wins.
      */
     private Path withSpeedCap(Path path, boolean slow, double extraCap) {
-        double cap = extraCap;
-        if (stepIndex >= slowFromIndex) {
-            cap = Math.min(cap, SECOND_HALF_SPEED_FRACTION * Constants.maxForwardVelocity);
-        }
+        double cap = Math.min(extraCap, DRIVE_SPEED_FRACTION * Constants.maxForwardVelocity);
         if (slow) cap = Math.min(cap, INTAKE_SPEED_FRACTION * Constants.maxForwardVelocity);
         return Double.isInfinite(cap) ? path
                 : path.with(Constants.foresightConfig.maxVelocityConstraint.at(cap));
