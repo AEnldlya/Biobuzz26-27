@@ -22,8 +22,8 @@ public final class TeleOpShotRegression {
     public static final double MIN_APPROACH_DEG = -23.0;
     public static final double MAX_APPROACH_DEG = 36.0;
     // Fitted value 3107.1275848622354, lowered 50 RPM on 2026-11-29 (driver request: "a little
-    // lower"). Used by TeleOp Scrimage and RED AUTO (ScrimageShooter) alike.
-    private static final double INTERCEPT = 3107.1275848622354 - 50.0;
+    // lower"), then raised +100 on 2026-12-01 (auto far shot undershooting).
+    private static final double INTERCEPT = 3107.1275848622354 + 50.0;
     private static final double SERVO_COEFFICIENT = 788.5826552207988;
     private static final double APPROACH_COEFFICIENT = 84.9679690067392;
     private static final double INTERACTION_COEFFICIENT = 1746.4997461763824;

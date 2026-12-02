@@ -56,7 +56,7 @@ public class RedAuto extends OpMode {
     static final Pose START    = point(0, 0, 0);                 // always (0, 0, 0)
 
     static final Pose PICKUP1  = point(47, -1.6, 2); // straight forward, ground balls
-    static final Pose STRAFE1  = point(-4, -11.4, 90); // strafed right from the start
+    static final Pose STRAFE1  = point(-4, -11.4, -90); // strafed right from the start
     static final Pose CROSS1   = point(-5.5, -110, -90); // turn 90, straight across the field
     static final Pose NAV1     = point(14, -100, 0); // turn 90, straight
     static final Pose FLOWER1  = point(14, -117, -90); // turn 90, straight INTO flower 1
@@ -83,8 +83,8 @@ public class RedAuto extends OpMode {
     static final double PRELOAD_FEED_S    = 1.5;  // feed time for the 4 preloads
     static final double COLLECTED_FEED_S  = 2.0;  // feed time for 4 collected balls
     static final double INTAKE_DWELL_S    = 1.0;  // intake keeps running after a pickup drive
-    // Approaching balls/flowers (pickup drives) runs at 2/3 of normal top speed (~37 in/s).
-    static final double INTAKE_SPEED_FRACTION = 2.0 / 3.0;
+    // Pickup/flower approach drives are capped at 40% of top speed (~22 in/s).
+    static final double INTAKE_SPEED_FRACTION = 0.4;
     static final double CREEP_SPEED       = 12.0; // in/s for the final creep into a FLOWER
     // Flower pickups creep straight ahead up to this far, slowly, until pressed on the FLOWER.
     static final double FLOWER_CREEP_IN       = 12.0;
@@ -98,8 +98,8 @@ public class RedAuto extends OpMode {
     // A turn in place counts as done within this many degrees, or after TURN_TIMEOUT_S.
     static final double TURN_DONE_DEG     = 4.0;
     static final double TURN_TIMEOUT_S    = 2.0;
-    // EVERY drive in the auto runs at this fraction of top speed (2/3 = ~37 in/s).
-    static final double DRIVE_SPEED_FRACTION = 2.0 / 3.0;
+    // EVERY drive in the auto runs at half of top speed (~27 in/s) for consistency.
+    static final double DRIVE_SPEED_FRACTION = 0.5;
     static final double TURN_THRESHOLD_DEG = 5.0; // turn in place first if off by more than this
 
     // ===================================================================
