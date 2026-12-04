@@ -42,7 +42,7 @@ public class Constants {
 
     // ---- Heading correction (how hard the robot turns to fix its facing) ----
     // If the robot spins back and forth: lower kP_heading.
-    public static double kP_heading = .8;
+    public static double kP_heading = .7;
 
     // ---- Drive feedforward (how much power the robot applies per inch/sec of target speed) ----
     // Set maxForwardVelocity and maxStrafeVelocity to the robot's actual top speed (inches/sec).
@@ -67,6 +67,13 @@ public class Constants {
     public static double translationalConstraint = 1.5; // inches
     public static double headingConstraintDeg    = 3.0; // degrees
     public static double velocityConstraint      = 1.0; // in/s — robot must be nearly stopped
+
+    // ---- Strafe odometry correction ----
+    // Real strafe distance / strafe distance the Pinpoint reports. Forward was accurate, but a
+    // 109 in strafe read as 20 in, so the strafe pod is under-counting ticks. To retune: push the
+    // robot straight left a measured distance and set this to (measured / reported) * current value.
+    // Read at INIT, so restart the opmode after changing it on the dashboard.
+    public static double strafeTickMultiplier = 109.0 / 20.0;
 
     // -----------------------------------------------------------------------
 
@@ -132,7 +139,7 @@ public class Constants {
     }
 
     public static FieldLocalizer localizer(HardwareMap hardwareMap) {
-        return new FieldLocalizer(hardwareMap, localizerConfig);
+        return new FieldLocalizer(hardwareMap, localizerConfig, strafeTickMultiplier);
     }
 
     public static Drivetrain drivetrain(HardwareMap hardwareMap) {
