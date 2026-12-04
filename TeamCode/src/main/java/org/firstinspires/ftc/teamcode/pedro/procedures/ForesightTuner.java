@@ -795,7 +795,23 @@ class ForwardBraking extends TuningOpMode<List<Double>> {
                 headingQuadratic * angularVel * angularVel * Math.signum(angularVel);
         double headingError = Angle.normalizeSigned(-localizer.pose().heading());
         double error = headingError - brakeDist;
-        return Utils.clamp(headingKP * error, -0.3, 1.0) / 2;
+        double headingPower = Utils.clamp(headingKP * error, -0.3, 1.0) / 2;
+        // Pedro's CachedMotor silently ignores NaN/infinite powers, so one bad heading value from
+        // the Heading Braking / Heading Tuner steps froze the motors at the last good command and
+        // the robot drove forward forever. Drop heading hold instead.
+        boolean headingValid = Double.isFinite(headingPower);
+        telemetry.addData("State", state);
+        telemetry.addData("Trial", "%d of %d", iteration + 1, POWERS.length);
+        telemetry.addData("Pose", localizer.pose());
+        telemetry.addData("Speed (in/s)", "%.1f", localizer.velocity().toVector2D().magnitude());
+        telemetry.addData("Heading kP / linear / quadratic", "%s / %s / %s",
+                headingKP, headingLinear, headingQuadratic);
+        if (!headingValid) {
+            telemetry.addLine("Heading values from the earlier steps are invalid: heading hold is OFF."
+                    + " Rerun the Foresight tuner from the start.");
+        }
+        telemetry.update();
+        return headingValid ? headingPower : 0.0;
     }
 
 
@@ -961,7 +977,23 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
                 headingQuadratic * angularVel * angularVel * Math.signum(angularVel);
         double headingError = Angle.normalizeSigned(-localizer.pose().heading());
         double error = headingError - brakeDist;
-        return Utils.clamp(headingKP * error, -0.3, 1.0) / 2;
+        double headingPower = Utils.clamp(headingKP * error, -0.3, 1.0) / 2;
+        // Pedro's CachedMotor silently ignores NaN/infinite powers, so one bad heading value from
+        // the Heading Braking / Heading Tuner steps froze the motors at the last good command and
+        // the robot drove forward forever. Drop heading hold instead.
+        boolean headingValid = Double.isFinite(headingPower);
+        telemetry.addData("State", state);
+        telemetry.addData("Trial", "%d of %d", iteration + 1, POWERS.length);
+        telemetry.addData("Pose", localizer.pose());
+        telemetry.addData("Speed (in/s)", "%.1f", localizer.velocity().toVector2D().magnitude());
+        telemetry.addData("Heading kP / linear / quadratic", "%s / %s / %s",
+                headingKP, headingLinear, headingQuadratic);
+        if (!headingValid) {
+            telemetry.addLine("Heading values from the earlier steps are invalid: heading hold is OFF."
+                    + " Rerun the Foresight tuner from the start.");
+        }
+        telemetry.update();
+        return headingValid ? headingPower : 0.0;
     }
 
     private void drive(Drivetrain drivetrain, Localizer localizer) {
