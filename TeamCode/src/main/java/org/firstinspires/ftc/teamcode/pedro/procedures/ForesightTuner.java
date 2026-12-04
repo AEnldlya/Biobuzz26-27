@@ -704,6 +704,10 @@ class ForwardBraking extends TuningOpMode<List<Double>> {
     public double brakingPower = 0.001;
     public double distance;
     public double IDLE_SECONDS = 1;
+    /** Turn power per radian of heading error while holding straight. Raise if it still curves. */
+    public static double HEADING_HOLD_KP = 0.8;
+    /** Most turn power the heading hold may use, either direction. Lower if it still shakes. */
+    public static double HEADING_HOLD_MAX_POWER = 0.2;
 
     private final ElapsedTime timer = new ElapsedTime();
     private final List<double[]> velocityToBrakingDistance = new ArrayList<>();
@@ -789,29 +793,17 @@ class ForwardBraking extends TuningOpMode<List<Double>> {
         return coefficients;
     }
 
+    /**
+     * Gentle fixed heading hold that only keeps the robot pointed straight while braking is
+     * measured. It does not use the Heading Braking / Heading Tuner results: a NaN there froze
+     * the motors (Pedro's CachedMotor ignores NaN power), and an oversized kP with the old
+     * lopsided -0.3..1.0 clamp made the robot shake and curve.
+     */
     private double getHeadingPower(Localizer localizer) {
-        double angularVel = localizer.velocity().omega;
-        double brakeDist = headingLinear * angularVel +
-                headingQuadratic * angularVel * angularVel * Math.signum(angularVel);
         double headingError = Angle.normalizeSigned(-localizer.pose().heading());
-        double error = headingError - brakeDist;
-        double headingPower = Utils.clamp(headingKP * error, -0.3, 1.0) / 2;
-        // Pedro's CachedMotor silently ignores NaN/infinite powers, so one bad heading value from
-        // the Heading Braking / Heading Tuner steps froze the motors at the last good command and
-        // the robot drove forward forever. Drop heading hold instead.
-        boolean headingValid = Double.isFinite(headingPower);
-        telemetry.addData("State", state);
-        telemetry.addData("Trial", "%d of %d", iteration + 1, POWERS.length);
-        telemetry.addData("Pose", localizer.pose());
-        telemetry.addData("Speed (in/s)", "%.1f", localizer.velocity().toVector2D().magnitude());
-        telemetry.addData("Heading kP / linear / quadratic", "%s / %s / %s",
-                headingKP, headingLinear, headingQuadratic);
-        if (!headingValid) {
-            telemetry.addLine("Heading values from the earlier steps are invalid: heading hold is OFF."
-                    + " Rerun the Foresight tuner from the start.");
-        }
-        telemetry.update();
-        return headingValid ? headingPower : 0.0;
+        double headingPower = Utils.clamp(HEADING_HOLD_KP * headingError,
+                -HEADING_HOLD_MAX_POWER, HEADING_HOLD_MAX_POWER);
+        return Double.isFinite(headingPower) ? headingPower : 0.0;
     }
 
 
@@ -885,6 +877,10 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
     public double brakingPower = 0.001;
     public double distance;
     public double IDLE_SECONDS = 1;
+    /** Turn power per radian of heading error while holding straight. Raise if it still curves. */
+    public static double HEADING_HOLD_KP = 0.8;
+    /** Most turn power the heading hold may use, either direction. Lower if it still shakes. */
+    public static double HEADING_HOLD_MAX_POWER = 0.2;
 
     private final ElapsedTime timer = new ElapsedTime();
     private final List<double[]> velocityToBrakingDistance = new ArrayList<>();
@@ -971,29 +967,17 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
         return coefficients;
     }
 
+    /**
+     * Gentle fixed heading hold that only keeps the robot pointed straight while braking is
+     * measured. It does not use the Heading Braking / Heading Tuner results: a NaN there froze
+     * the motors (Pedro's CachedMotor ignores NaN power), and an oversized kP with the old
+     * lopsided -0.3..1.0 clamp made the robot shake and curve.
+     */
     private double getHeadingPower(Localizer localizer) {
-        double angularVel = localizer.velocity().omega;
-        double brakeDist = headingLinear * angularVel +
-                headingQuadratic * angularVel * angularVel * Math.signum(angularVel);
         double headingError = Angle.normalizeSigned(-localizer.pose().heading());
-        double error = headingError - brakeDist;
-        double headingPower = Utils.clamp(headingKP * error, -0.3, 1.0) / 2;
-        // Pedro's CachedMotor silently ignores NaN/infinite powers, so one bad heading value from
-        // the Heading Braking / Heading Tuner steps froze the motors at the last good command and
-        // the robot drove forward forever. Drop heading hold instead.
-        boolean headingValid = Double.isFinite(headingPower);
-        telemetry.addData("State", state);
-        telemetry.addData("Trial", "%d of %d", iteration + 1, POWERS.length);
-        telemetry.addData("Pose", localizer.pose());
-        telemetry.addData("Speed (in/s)", "%.1f", localizer.velocity().toVector2D().magnitude());
-        telemetry.addData("Heading kP / linear / quadratic", "%s / %s / %s",
-                headingKP, headingLinear, headingQuadratic);
-        if (!headingValid) {
-            telemetry.addLine("Heading values from the earlier steps are invalid: heading hold is OFF."
-                    + " Rerun the Foresight tuner from the start.");
-        }
-        telemetry.update();
-        return headingValid ? headingPower : 0.0;
+        double headingPower = Utils.clamp(HEADING_HOLD_KP * headingError,
+                -HEADING_HOLD_MAX_POWER, HEADING_HOLD_MAX_POWER);
+        return Double.isFinite(headingPower) ? headingPower : 0.0;
     }
 
     private void drive(Drivetrain drivetrain, Localizer localizer) {
