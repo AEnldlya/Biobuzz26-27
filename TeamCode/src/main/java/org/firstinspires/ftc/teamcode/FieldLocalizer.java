@@ -25,52 +25,26 @@ public final class FieldLocalizer implements Localizer {
     private final Localizer source;
     private final Supplier<GoBildaPinpointDriver.DeviceStatus> deviceStatus;
     private final LongSupplier nanoTime;
-    /**
-     * Real strafe distance / strafe distance the Pinpoint reports. The Pinpoint has one tick
-     * resolution for both pods, so a strafe-only error is corrected here in software.
-     */
-    private final double strafeScale;
-    /** Strafe pod's forward offset (Pinpoint yPodOffset), in the pose's distance unit. */
-    private final double strafePodForwardOffset;
     private MotionState motion = MotionState.zero();
-    /** Last uncorrected Pinpoint pose; null until the first sample after a pose write. */
-    private Pose lastRawPose;
     private Pose pendingPose;
     private boolean ready;
     private long lastGoodSampleNs;
     private String status = "Waiting for Pinpoint";
 
-    public FieldLocalizer(HardwareMap hardwareMap, PinpointConfig config, double strafeScale) {
+    public FieldLocalizer(HardwareMap hardwareMap, PinpointConfig config) {
         GoBildaPinpointDriver pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, config.name.get());
         source = new PinpointLocalizer(hardwareMap, config);
         deviceStatus = pinpoint::getDeviceStatus;
         nanoTime = System::nanoTime;
-        this.strafeScale = requirePositive(strafeScale);
-        strafePodForwardOffset = config.globalDistanceUnit.get()
-                .fromUnit(config.offsetUnits.get(), config.yPodOffset.get());
         status = deviceStatus.get().toString();
     }
 
     /** Package-private dependency seam for deterministic sensor/reset tests. */
     FieldLocalizer(Localizer source, Supplier<GoBildaPinpointDriver.DeviceStatus> deviceStatus,
                    LongSupplier nanoTime) {
-        this(source, deviceStatus, nanoTime, 1.0, 0.0);
-    }
-
-    FieldLocalizer(Localizer source, Supplier<GoBildaPinpointDriver.DeviceStatus> deviceStatus,
-                   LongSupplier nanoTime, double strafeScale, double strafePodForwardOffset) {
         this.source = source;
         this.deviceStatus = deviceStatus;
         this.nanoTime = nanoTime;
-        this.strafeScale = requirePositive(strafeScale);
-        this.strafePodForwardOffset = strafePodForwardOffset;
-    }
-
-    private static double requirePositive(double scale) {
-        if (!Double.isFinite(scale) || scale <= 0.0) {
-            throw new IllegalArgumentException("Strafe scale must be a positive finite number");
-        }
-        return scale;
     }
 
     /**
@@ -85,7 +59,6 @@ public final class FieldLocalizer implements Localizer {
         }
         pendingPose = pose;
         motion = MotionState.ofVelocity(pose, Velocity.zero());
-        lastRawPose = null;
         ready = false;
         lastGoodSampleNs = 0;
         status = "Pose reset: waiting for a fresh sample";
@@ -113,7 +86,7 @@ public final class FieldLocalizer implements Localizer {
                 reject("Invalid Pinpoint pose/velocity");
                 return;
             }
-            motion = correctStrafe(sample);
+            motion = sample;
             lastGoodSampleNs = nanoTime.getAsLong();
             ready = true;
             status = "READY";
@@ -126,55 +99,12 @@ public final class FieldLocalizer implements Localizer {
         try {
             source.setPose(pendingPose);
             pendingPose = null;
-            lastRawPose = null;
             ready = false;
             status = "Pose reset: waiting for a fresh sample";
         } catch (RuntimeException failure) {
             // Retain the requested anchor so a recovered device receives it before aiming resumes.
             reject("Pinpoint pose write error: " + failure.getClass().getSimpleName());
         }
-    }
-
-    /**
-     * Scales the robot-relative sideways part of each Pinpoint pose step and velocity by
-     * strafeScale; forward motion and heading pass through unchanged. The Pinpoint removes
-     * offset * turn from the strafe pod before reporting, so that turn part is put back, the
-     * pod reading is scaled, and the turn part is removed again. Turning in place stays put.
-     */
-    private MotionState correctStrafe(MotionState sample) {
-        Pose raw = sample.pose();
-        Velocity v = sample.velocity();
-        double turnCorrection = (strafeScale - 1.0) * strafePodForwardOffset;
-
-        double cos = Math.cos(raw.heading());
-        double sin = Math.sin(raw.heading());
-        double forwardVel = v.vx * cos + v.vy * sin;
-        double strafeVel = (-v.vx * sin + v.vy * cos) * strafeScale + turnCorrection * v.omega;
-        Velocity velocity = new Velocity(forwardVel * cos - strafeVel * sin,
-                forwardVel * sin + strafeVel * cos, v.omega);
-
-        Pose pose;
-        if (lastRawPose == null) {
-            pose = raw;
-        } else {
-            double turn = wrapAngle(raw.heading() - lastRawPose.heading());
-            double midHeading = lastRawPose.heading() + turn / 2.0;
-            double c = Math.cos(midHeading);
-            double s = Math.sin(midHeading);
-            double dx = raw.x() - lastRawPose.x();
-            double dy = raw.y() - lastRawPose.y();
-            double forward = dx * c + dy * s;
-            double strafe = (-dx * s + dy * c) * strafeScale + turnCorrection * turn;
-            Pose previous = motion.pose();
-            pose = new Pose(previous.x() + forward * c - strafe * s,
-                    previous.y() + forward * s + strafe * c, raw.heading());
-        }
-        lastRawPose = raw;
-        return MotionState.ofVelocity(pose, velocity);
-    }
-
-    private static double wrapAngle(double radians) {
-        return Math.atan2(Math.sin(radians), Math.cos(radians));
     }
 
     private void reject(String reason) {

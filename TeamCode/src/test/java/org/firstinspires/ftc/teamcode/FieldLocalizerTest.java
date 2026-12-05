@@ -83,57 +83,7 @@ public final class FieldLocalizerTest {
         source.nextVelocity = Velocity.zero();
         localizer.update();
         check(localizer.isReady(), "valid data recovers after fault");
-        strafeCorrection();
         System.out.println("FieldLocalizer: " + checks + " checks passed");
-    }
-
-    /** Strafe pod reads 20 in for a real 109 in strafe; forward pod is accurate. */
-    private static void strafeCorrection() {
-        double k = 109.0 / 20.0;
-        double podForward = -5.5;
-        FakeLocalizer source = new FakeLocalizer();
-        FieldLocalizer localizer = new FieldLocalizer(source, () -> DeviceStatus.READY, () -> 1L,
-                k, podForward);
-        localizer.setPose(new Pose(0, 0, 0));
-        localizer.update();
-
-        source.nextPose = new Pose(0, 20, 0);
-        source.nextVelocity = new Velocity(0, 10, 0);
-        localizer.update();
-        pose(localizer.state().pose(), new Pose(0, 109, 0), "reported 20 in strafe becomes 109 in");
-        near(localizer.state().velocity().vy, 10 * k, "strafe velocity scaled");
-
-        source.nextPose = new Pose(48, 20, 0);
-        source.nextVelocity = new Velocity(30, 0, 0);
-        localizer.update();
-        pose(localizer.state().pose(), new Pose(48, 109, 0), "forward motion unchanged");
-        near(localizer.state().velocity().vx, 30, "forward velocity unchanged");
-
-        // Facing +90 deg, robot-left is field -X: strafe scales along field X, forward does not.
-        localizer.setPose(new Pose(0, 0, Math.PI / 2));
-        localizer.update();
-        source.nextPose = new Pose(-20, 10, Math.PI / 2);
-        localizer.update();
-        pose(localizer.state().pose(), new Pose(-109, 10, Math.PI / 2), "rotated strafe scales robot-left only");
-
-        // Turning in place: the under-counting pod makes the Pinpoint drift sideways by
-        // d*turn*(1/k - 1); the correction must cancel that so the robot stays put.
-        localizer.setPose(new Pose(0, 0, 0));
-        localizer.update();
-        double heading = 0;
-        for (int i = 0; i < 40; i++) {
-            double turn = Math.PI / 20;
-            double mid = heading + turn / 2;
-            double reportedStrafe = podForward * turn / k - podForward * turn;
-            Pose last = source.nextPose;
-            heading += turn;
-            source.nextPose = new Pose(last.x() - reportedStrafe * Math.sin(mid),
-                    last.y() + reportedStrafe * Math.cos(mid), Math.atan2(Math.sin(heading), Math.cos(heading)));
-            source.nextVelocity = new Velocity(0, 0, 1.0);
-            localizer.update();
-            Pose p = localizer.state().pose();
-            check(Math.hypot(p.x(), p.y()) < 1e-9, "spin in place stays put, step " + i);
-        }
     }
 
     private static final class FakeLocalizer implements Localizer {

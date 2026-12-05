@@ -68,13 +68,6 @@ public class Constants {
     public static double headingConstraintDeg    = 3.0; // degrees
     public static double velocityConstraint      = 1.0; // in/s — robot must be nearly stopped
 
-    // ---- Strafe odometry correction ----
-    // Real strafe distance / strafe distance the Pinpoint reports. Forward was accurate, but a
-    // 109 in strafe read as 20 in, so the strafe pod is under-counting ticks. To retune: push the
-    // robot straight left a measured distance and set this to (measured / reported) * current value.
-    // Read at INIT, so restart the opmode after changing it on the dashboard.
-    public static double strafeTickMultiplier = 109.0 / 20.0;
-
     // -----------------------------------------------------------------------
 
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
@@ -103,8 +96,8 @@ public class Constants {
     public static ForesightConfig foresightConfig = new ForesightConfig(c -> {
         c.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
         c.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
-        c.coast.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
-        c.brake.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
+        c.coast.set(Controller.proportionalFeedforward(1 / maxForwardVelocity));
+        c.brake.set(Controller.proportionalFeedforward(1 / maxForwardVelocity));
         c.headingFeedback.set(Controller.proportional(kP_heading));
         c.headingBrakeCoefficients.set(Vector2D.cartesian(0.02, 0.04));
         c.linearBrakeCoefficients.set(Matrix.diag(0.02, 0.02));
@@ -139,7 +132,7 @@ public class Constants {
     }
 
     public static FieldLocalizer localizer(HardwareMap hardwareMap) {
-        return new FieldLocalizer(hardwareMap, localizerConfig, strafeTickMultiplier);
+        return new FieldLocalizer(hardwareMap, localizerConfig);
     }
 
     public static Drivetrain drivetrain(HardwareMap hardwareMap) {
