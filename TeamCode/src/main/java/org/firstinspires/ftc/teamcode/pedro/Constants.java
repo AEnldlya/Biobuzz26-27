@@ -100,12 +100,6 @@ public class Constants {
         c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
     });
 
-    // Preset Foresight values are commented out while tuning with the Pedro tuner
-    // (192.168.43.1:10158). Paste the tuner's generated config here when it finishes.
-    // Until then Foresight uses Pedro's built-in defaults.
-    public static ForesightConfig foresightConfig = new ForesightConfig(c -> {});
-
-    /*
     public static ForesightConfig foresightConfig = new ForesightConfig(c -> {
         c.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
         c.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
@@ -123,14 +117,12 @@ public class Constants {
         c.headingConstraint.set(Math.toRadians(headingConstraintDeg));
         c.velocityConstraint.set(velocityConstraint);
     });
-*/
+
     /**
      * Call this in your opmode's loop() while tuning to push dashboard changes into Pedro live.
      * Not needed during competition — the values are baked in at INIT.
      */
     public static void applyTuning() {
-        // Commented out with the preset Foresight values above, so this does nothing while tuning.
-        /*
         foresightConfig.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
         foresightConfig.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
         foresightConfig.coast.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
@@ -144,7 +136,6 @@ public class Constants {
         foresightConfig.translationalConstraint.set(translationalConstraint);
         foresightConfig.headingConstraint.set(Math.toRadians(headingConstraintDeg));
         foresightConfig.velocityConstraint.set(velocityConstraint);
-        */
     }
 
     public static FieldLocalizer localizer(HardwareMap hardwareMap) {
