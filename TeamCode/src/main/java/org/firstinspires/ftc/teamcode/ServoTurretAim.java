@@ -7,7 +7,11 @@ public final class ServoTurretAim {
     public static final double TURRET_TURNS_PER_SERVO_TURN = 0.868965537;
     public static final double TURRET_RANGE_DEG = SERVO_RANGE_DEG * TURRET_TURNS_PER_SERVO_TURN;
     public static final double MAX_ANGLE_DEG = TURRET_RANGE_DEG / 2.0;
-    public static final double MAX_COMMAND_RATE_DEG_PER_SEC = 240.0;
+    // Fastest the turret command may move. Raised from 240 so the turret keeps up when the robot
+    // spins. The Axons can do roughly 450-500 deg/s at the turret; a sudden full-speed jump has
+    // browned out servo power before (see the dropdown), so stay below that. Lower this if the
+    // turret or other servos twitch/reset during fast turns.
+    public static double MAX_COMMAND_RATE_DEG_PER_SEC = 400.0;
     // Hold the same travel limit through the unreachable rear sector to avoid wrap chatter.
     private static final double WRAP_HYSTERESIS_DEG = 180.0 - MAX_ANGLE_DEG + 5.0;
     // Rear-left coordinates: robot center (7, 7.5), turret pivot (7, 6) inches.

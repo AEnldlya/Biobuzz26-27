@@ -91,9 +91,11 @@ public final class ServoTurretAimTest {
         // Delay and re-enable cannot jump the turret across its whole range.
         ServoTurretAim rate = new ServoTurretAim();
         stepFromPivot(rate, 0, 0, 0, 0, -48, .02);
-        near(rate.commandDeg(), 4.8, "240 degrees per second command limit");
+        double perLoop = ServoTurretAim.MAX_COMMAND_RATE_DEG_PER_SEC * .02;
+        near(rate.commandDeg(), perLoop, "command rate limit per 20 ms loop");
         stepFromPivot(rate, 0, 0, 0, 0, -48, 100);
-        near(rate.commandDeg(), 16.8, "long pause caps command step at 12 degrees");
+        near(rate.commandDeg(), perLoop + ServoTurretAim.MAX_COMMAND_RATE_DEG_PER_SEC * .05,
+                "long pause caps the command step at 50 ms of travel");
         settle(rate, 0, 0, 0, -48, -1);
         near(rate.commandDeg(), ServoTurretAim.MAX_ANGLE_DEG, "rear goal clamps at clockwise stop");
         near(rate.servo1Position(), 1, "full servo 1 range");
