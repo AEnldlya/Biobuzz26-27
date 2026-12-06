@@ -13,6 +13,8 @@ public final class RedGoalDistance {
     private final FieldLocalizer localizer;
     private final GoBildaPinpointDriver pinpoint;
     private int resetRequests;
+    /** Goal CELL kept between loops (with hysteresis); null until the first valid pose. */
+    private Field.CellSide selectedCell;
 
     public RedGoalDistance(HardwareMap hardwareMap) {
         hubs = new Hubs(hardwareMap);
@@ -38,7 +40,14 @@ public final class RedGoalDistance {
             resetRequests++;
             lastReset = String.format("%s (%.1f, %.1f), heading 180 deg",
                     farSide ? "Share" : "Options", reset.x(), reset.y());
+            selectedCell = null; // pick fresh from the new position
         }
+        Pose robot = poseIfReady();
+        if (robot != null) selectedCell = closestRedCell(robot, selectedCell);
+    }
+
+    private Field.CellSide selectedCell(Pose robot) {
+        return selectedCell != null ? selectedCell : closestRedCell(robot);
     }
 
     static Pose driverResetPose(boolean farSide) {
@@ -74,6 +83,7 @@ public final class RedGoalDistance {
     public void resetToCorner(String name, boolean blueWall, boolean farFromAudience) {
         Pose corner = cornerPose(localizer.state().pose().heading(), blueWall, farFromAudience);
         localizer.setPose(corner);
+        selectedCell = null; // pick fresh from the new position
         resetRequests++;
         lastReset = String.format("%s corner (%.1f, %.1f), heading %.0f deg",
                 name, corner.x(), corner.y(), Math.toDegrees(corner.heading()));
@@ -99,20 +109,41 @@ public final class RedGoalDistance {
     public Pose closestRedCellIfReady() {
         Pose robot = poseIfReady();
         if (robot == null) return null;
-        return Field.cellAimPoint(Alliance.RED, closestRedCell(robot));
+        return Field.cellAimPoint(Alliance.RED, selectedCell(robot));
     }
 
     public double distanceToClosestRedCellIfReady() {
         Pose robot = poseIfReady();
         if (robot == null) return Double.NaN;
-        return distanceFromTurret(robot, Field.cellAimPoint(Alliance.RED, closestRedCell(robot)));
+        return distanceFromTurret(robot, Field.cellAimPoint(Alliance.RED, selectedCell(robot)));
     }
 
     static Field.CellSide closestRedCell(Pose robot) {
+        return closestRedCell(robot, null);
+    }
+
+    /**
+     * The other CELL must be this much closer before the target switches. Without it, odometry
+     * noise near the field midline flipped the goal every few loops and swung the turret tens
+     * of degrees back and forth.
+     */
+    public static double CELL_SWITCH_MARGIN_IN = 6.0;
+
+    /** Closest red CELL, keeping {@code current} unless the other is clearly closer. */
+    static Field.CellSide closestRedCell(Pose robot, Field.CellSide current) {
         Pose audience = Field.cellAimPoint(Alliance.RED, Field.CellSide.AUDIENCE);
         Pose far = Field.cellAimPoint(Alliance.RED, Field.CellSide.FAR);
-        return distanceFromTurret(robot, audience) <= distanceFromTurret(robot, far)
-                ? Field.CellSide.AUDIENCE : Field.CellSide.FAR;
+        double audienceDistance = distanceFromTurret(robot, audience);
+        double farDistance = distanceFromTurret(robot, far);
+        if (current == Field.CellSide.AUDIENCE) {
+            return farDistance < audienceDistance - CELL_SWITCH_MARGIN_IN
+                    ? Field.CellSide.FAR : Field.CellSide.AUDIENCE;
+        }
+        if (current == Field.CellSide.FAR) {
+            return audienceDistance < farDistance - CELL_SWITCH_MARGIN_IN
+                    ? Field.CellSide.AUDIENCE : Field.CellSide.FAR;
+        }
+        return audienceDistance <= farDistance ? Field.CellSide.AUDIENCE : Field.CellSide.FAR;
     }
 
     public void addTelemetry(Telemetry telemetry) {
@@ -133,7 +164,7 @@ public final class RedGoalDistance {
         Pose far = Field.cellAimPoint(Alliance.RED, Field.CellSide.FAR);
         double audienceDistance = distanceFromTurret(robot, audience);
         double farDistance = distanceFromTurret(robot, far);
-        boolean audienceClosest = closestRedCell(robot) == Field.CellSide.AUDIENCE;
+        boolean audienceClosest = selectedCell(robot) == Field.CellSide.AUDIENCE;
         telemetry.addData("Robot field position", "X %.2f, Y %.2f in; heading %.1f deg",
                 robot.x(), robot.y(), Math.toDegrees(robot.heading()));
         telemetry.addData("Closest red cell", audienceClosest ? "AUDIENCE" : "FAR");

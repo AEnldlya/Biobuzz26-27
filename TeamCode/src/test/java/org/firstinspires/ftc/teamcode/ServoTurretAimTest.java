@@ -50,6 +50,26 @@ public final class ServoTurretAimTest {
         check(RedGoalDistance.closestRedCell(new Pose(57, 72, Math.PI / 2)) == Field.CellSide.AUDIENCE, "nearest uses rear pivot when facing north");
         check(RedGoalDistance.closestRedCell(new Pose(57, 72, -Math.PI / 2)) == Field.CellSide.FAR, "nearest uses rear pivot when facing south");
 
+        // Midline hysteresis: keep the current CELL until the other is clearly closer.
+        Field.CellSide far = Field.CellSide.FAR, audience = Field.CellSide.AUDIENCE;
+        check(RedGoalDistance.closestRedCell(new Pose(57, 70, Math.PI), far) == far,
+                "4 in closer is not enough to leave the far CELL");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 66, Math.PI), far) == audience,
+                "12 in closer switches to the audience CELL");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 74, Math.PI), audience) == audience,
+                "4 in closer is not enough to leave the audience CELL");
+        check(RedGoalDistance.closestRedCell(new Pose(57, 78, Math.PI), audience) == far,
+                "12 in closer switches to the far CELL");
+        Field.CellSide kept = null;
+        int switches = 0;
+        for (int i = 0; i < 200; i++) {
+            Field.CellSide next = RedGoalDistance.closestRedCell(
+                    new Pose(30, 72 + (i % 2 == 0 ? 0.5 : -0.5), Math.PI), kept);
+            if (kept != null && next != kept) switches++;
+            kept = next;
+        }
+        check(switches == 0, "odometry noise at the midline does not flip the goal");
+
         double held = aim.commandDeg();
         check(!aim.update(false, 0, 0, 0, 48, 0, .02), "pause prevents writes");
         near(aim.commandDeg(), held, "pause holds command");

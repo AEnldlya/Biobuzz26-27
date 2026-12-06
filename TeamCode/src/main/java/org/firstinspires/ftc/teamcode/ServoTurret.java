@@ -23,7 +23,7 @@ public final class ServoTurret {
         configure(servo2);
         // User calibration: both at 0.5 point the shooter along the robot's front.
         servo1.setPosition(ServoTurretAim.NEUTRAL);
-        servo2.setPosition(ServoTurretAim.NEUTRAL);
+        servo2.setPosition(aim.servo2Position()); // neutral plus SERVO2_TRIM
         lastNs = System.nanoTime();
     }
 

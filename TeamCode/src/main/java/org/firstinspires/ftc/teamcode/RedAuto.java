@@ -165,6 +165,7 @@ public class RedAuto extends OpMode {
     private DcMotor transferMotor;
     private Servo dropdownServo;
     private ServoTurret turret;
+    private Field.CellSide cell;    // goal CELL, kept between loops
     private ScrimageShooter shooter;
 
     private int stepIndex = 0;
@@ -243,7 +244,7 @@ public class RedAuto extends OpMode {
 
         // TeleOp tracking: closest red CELL from the robot's FIELD position.
         Pose field = Field.redStartToField(follower.pose());
-        Field.CellSide cell = RedGoalDistance.closestRedCell(field);
+        cell = RedGoalDistance.closestRedCell(field, cell); // hysteresis: no flip-flop at midline
         Pose goal = Field.cellAimPoint(Alliance.RED, cell);
         turret.update(field, goal, false);
         shooter.update(field, goal, cell);

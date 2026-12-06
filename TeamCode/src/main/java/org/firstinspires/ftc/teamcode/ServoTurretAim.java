@@ -83,7 +83,16 @@ public final class ServoTurretAim {
     }
 
     public double servo1Position() { return clamp(NEUTRAL + commandDeg / TURRET_RANGE_DEG); }
-    public double servo2Position() { return servo1Position(); }
+    /**
+     * Added to servo 2's command (servo position units, 0.001 ~= 0.31 turret degrees). Both
+     * servos drive the same turret, so if their 0.5 positions are not exactly aligned through
+     * the gears they fight: jitter, heat, and an aim that changes run to run. Tune by
+     * unplugging servo 2, noting where servo 1 alone holds the turret, then adjusting this until
+     * plugging servo 2 back in does not move or buzz the turret.
+     */
+    public static double SERVO2_TRIM = 0.0;
+
+    public double servo2Position() { return clamp(servo1Position() + SERVO2_TRIM); }
     private static double clamp(double value) { return Math.max(0.0, Math.min(1.0, value)); }
     public double commandDeg() { return commandDeg; }
     public double bearingDeg() { return bearingDeg; }
