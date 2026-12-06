@@ -63,10 +63,11 @@ public final class RedGoalDistance {
         return new Pose(57.0, 7.0, Math.toRadians(180.0));
     }
 
-    // Robot footprint for every wall/corner reset: 15 in wide, 18 in long (measured 2026-12-06),
-    // center in the middle. Previously the Options/Share resets and the corner resets each
-    // assumed a different size, so the same corner gave positions ~2 in apart.
-    static final double HALF_WIDTH_IN = 7.5;
+    // Robot footprint for every wall/corner reset: 14 in wide, 18 in long (measured 2026-12-06),
+    // center in the middle. Matches the start (57, 7): side touching the audience wall.
+    // Previously the Options/Share resets and the corner resets each assumed a different size,
+    // so the same corner gave positions ~2 in apart.
+    static final double HALF_WIDTH_IN = 7.0;
     static final double HALF_LENGTH_IN = 9.0;
     private String lastReset = "start (57, 7)";
 
@@ -154,7 +155,7 @@ public final class RedGoalDistance {
     }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addLine("Gamepad 1 Options: (9, 7.5) | Share: (9, 136.5) in. Heading 180 deg; stop moving first.");
+        telemetry.addLine("Gamepad 1 Options: (9, 7) | Share: (9, 137) in. Heading 180 deg; stop moving first.");
         telemetry.addLine("Gamepad 2 corner resets (push robot square into the corner first):");
         telemetry.addLine("  A red wall+audience | X red wall+far | Y blue wall+far | B blue wall+audience");
         telemetry.addData("Position resets / last", "%d / %s", resetRequests, lastReset);
