@@ -9,10 +9,17 @@ public final class ServoTurretAimTest {
     public static void main(String[] args) {
         Pose options = RedGoalDistance.driverResetPose(false);
         Pose share = RedGoalDistance.driverResetPose(true);
-        near(options.x(), 9.1, "Options reset X");
-        near(options.y(), 7.1, "Options reset Y");
-        near(share.x(), 9.1, "Share reset X");
-        near(share.y(), 135.9, "Share reset Y");
+        near(options.x(), 9.0, "Options reset X: half of the 18 in length");
+        near(options.y(), 7.5, "Options reset Y: half of the 15 in width");
+        near(share.x(), 9.0, "Share reset X");
+        near(share.y(), 136.5, "Share reset Y");
+        // Options/Share must agree with the Gamepad 2 corner resets for the same corners.
+        Pose cornerA = RedGoalDistance.cornerPose(Math.PI, false, false);
+        Pose cornerX = RedGoalDistance.cornerPose(Math.PI, false, true);
+        near(cornerA.x(), options.x(), "A corner X matches Options");
+        near(cornerA.y(), options.y(), "A corner Y matches Options");
+        near(cornerX.x(), share.x(), "X corner X matches Share");
+        near(cornerX.y(), share.y(), "X corner Y matches Share");
         near(options.heading(), Math.PI, "Options resets heading to 180 degrees");
         near(share.heading(), Math.PI, "Share resets heading to 180 degrees");
         ServoTurretAim aim = new ServoTurretAim();

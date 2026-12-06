@@ -116,7 +116,7 @@ public class TeleOpScrimage extends OpMode {
         servoTurret = new ServoTurret(hardwareMap);
         telemetry.addLine("Turret centered at 0.5 / 0.5; START enables nearest-red-cell auto aim. Gamepad 2 Share pauses.");
         telemetry.addLine("Goal tracking starts at (57, 7), heading 180 deg. Keep still during INIT.");
-        telemetry.addLine("Gamepad 1 Options: reset (9.1, 7.1); Share: reset (9.1, 135.9). Both set heading 180 deg.");
+        telemetry.addLine("Gamepad 1 Options: reset (9, 7.5); Share: reset (9, 136.5). Both set heading 180 deg.");
         telemetry.update();
     }
 

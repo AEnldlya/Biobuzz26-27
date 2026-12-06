@@ -50,17 +50,24 @@ public final class RedGoalDistance {
         return selectedCell != null ? selectedCell : closestRedCell(robot);
     }
 
+    /**
+     * Robot pushed into the red-wall corner (audience or far), facing the red wall (180 deg):
+     * front on the red wall, a side on the end wall. Same footprint as the corner resets.
+     */
     static Pose driverResetPose(boolean farSide) {
-        return new Pose(9.1, farSide ? 135.9 : 7.1, startingPose().heading());
+        return new Pose(HALF_LENGTH_IN, farSide ? Field.SIZE - HALF_WIDTH_IN : HALF_WIDTH_IN,
+                startingPose().heading());
     }
 
     static Pose startingPose() {
         return new Pose(57.0, 7.0, Math.toRadians(180.0));
     }
 
-    // Robot footprint for corner resets: 14 in wide, 15 in long (see ServoTurretAim).
-    private static final double HALF_WIDTH_IN = 7.0;
-    private static final double HALF_LENGTH_IN = 7.5;
+    // Robot footprint for every wall/corner reset: 15 in wide, 18 in long (measured 2026-12-06),
+    // center in the middle. Previously the Options/Share resets and the corner resets each
+    // assumed a different size, so the same corner gave positions ~2 in apart.
+    static final double HALF_WIDTH_IN = 7.5;
+    static final double HALF_LENGTH_IN = 9.0;
     private String lastReset = "start (57, 7)";
 
     /**
@@ -147,7 +154,7 @@ public final class RedGoalDistance {
     }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addLine("Gamepad 1 Options: (9.1, 7.1) | Share: (9.1, 135.9) in. Heading 180 deg; stop moving first.");
+        telemetry.addLine("Gamepad 1 Options: (9, 7.5) | Share: (9, 136.5) in. Heading 180 deg; stop moving first.");
         telemetry.addLine("Gamepad 2 corner resets (push robot square into the corner first):");
         telemetry.addLine("  A red wall+audience | X red wall+far | Y blue wall+far | B blue wall+audience");
         telemetry.addData("Position resets / last", "%d / %s", resetRequests, lastReset);
