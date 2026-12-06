@@ -260,10 +260,17 @@ public class TeleOpScrimage extends OpMode {
         Pose robot = goalDistance.poseIfReady();
         Pose target = goalDistance.closestRedCellIfReady();
         boolean valid = robot != null && target != null;
-        shotSettings.updatePose(valid ? robot.x() : Double.NaN, valid ? robot.y() : Double.NaN,
-                valid ? robot.heading() : Double.NaN,
-                valid ? target.x() : Double.NaN, valid ? target.y() : Double.NaN,
-                valid && target.y() < Field.CENTER);
+        if (!valid) {
+            shotSettings.updatePose(Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, false);
+        } else if (target.y() < Field.CENTER) {
+            shotSettings.updatePose(robot.x(), robot.y(), robot.heading(), target.x(), target.y(), true);
+        } else {
+            // FAR CELL: the fit is calibrated on the AUDIENCE CELL only. Before, TeleOp just held
+            // the last audience RPM/hood here, so far shots were off. Mirror across y = 72 like
+            // RedAuto's ScrimageShooter (the HIVE's two CELL ends are mirror images).
+            shotSettings.updatePose(robot.x(), Field.SIZE - robot.y(), -robot.heading(),
+                    target.x(), Field.SIZE - target.y(), true);
+        }
         double position = shotSettings.aimPosition();
         if (!Double.isFinite(lastAimPosition) || Math.abs(position - lastAimPosition) >= 0.0001) {
             aimServo.setPosition(position);
