@@ -777,7 +777,8 @@ class ForwardBraking extends TuningOpMode<List<Double>> {
                     break;
                 }
                 case WAIT: {
-                    drivetrain.stop();
+                    // Straighten in place (pure turn, no translation) before the next run.
+                    drivetrain.drive(new DrivePowers(0, 0, getHeadingPower(localizer)), false);
                     if (timer.seconds() > IDLE_SECONDS) state = State.DRIVE;
                     break;
                 }
@@ -811,18 +812,15 @@ class ForwardBraking extends TuningOpMode<List<Double>> {
         drivetrain.drive(new DrivePowers(power * direction, 0.0, getHeadingPower(localizer)), false);
     }
 
+    /**
+     * Coast with a pure heading-hold turn. Pedro's version also set a reverse drive power equal
+     * to the turn power, so no wheel pushed forward. Once the robot had stopped with any heading
+     * error, that reverse power drove it slowly backward on one side while it pivoted: the
+     * shaky, veering, slow "backup" after each forward run. The creep also counted as braking
+     * distance and kept the test in BRAKE for up to 7 s. A pure turn adds no net push.
+     */
     private void brake(Drivetrain drivetrain, Localizer localizer) {
-        double headingPower = getHeadingPower(localizer);
-        double brake = -brakingPower * direction;
-        double minBrake = Math.abs(headingPower) + 0.001;
-
-        if (direction > 0) {
-            brake = Math.min(brake, -minBrake);
-        } else {
-            brake = Math.max(brake, minBrake);
-        }
-
-        drivetrain.drive(new DrivePowers(brake, 0, headingPower), false);
+        drivetrain.drive(new DrivePowers(-brakingPower * direction, 0, getHeadingPower(localizer)), false);
     }
 
     private void collectTrialData(Localizer localizer, Drivetrain drivetrain) {
@@ -951,7 +949,8 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
                     break;
                 }
                 case WAIT: {
-                    drivetrain.stop();
+                    // Straighten in place (pure turn, no translation) before the next run.
+                    drivetrain.drive(new DrivePowers(0, 0, getHeadingPower(localizer)), false);
                     if (timer.seconds() > IDLE_SECONDS) state = State.DRIVE;
                     break;
                 }
@@ -984,18 +983,9 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
         drivetrain.drive(new DrivePowers(0.0, power * direction, getHeadingPower(localizer)), false);
     }
 
+    /** Coast with a pure heading-hold turn; see ForwardBraking.brake for why there is no reverse push. */
     private void brake(Drivetrain drivetrain, Localizer localizer) {
-        double headingPower = getHeadingPower(localizer);
-        double brake = -brakingPower * direction;
-        double minBrake = Math.abs(headingPower) + 0.001;
-
-        if (direction > 0) {
-            brake = Math.min(brake, -minBrake);
-        } else {
-            brake = Math.max(brake, minBrake);
-        }
-
-        drivetrain.drive(new DrivePowers(0, brake, headingPower), false);
+        drivetrain.drive(new DrivePowers(0, -brakingPower * direction, getHeadingPower(localizer)), false);
     }
 
     private void collectTrialData(Localizer localizer, Drivetrain drivetrain) {
