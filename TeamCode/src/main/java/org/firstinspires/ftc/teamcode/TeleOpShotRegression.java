@@ -28,6 +28,8 @@ public final class TeleOpShotRegression {
     private static final double APPROACH_COEFFICIENT = 84.9679690067392;
     private static final double INTERACTION_COEFFICIENT = 1746.4997461763824;
     private static final double MAX_RPM = 6000.0;
+    /** Turret pivot (inches forward of robot center) the fit was calibrated with. */
+    static final double CALIBRATION_PIVOT_FORWARD_IN = -1.5;
 
     private double distanceIn = Double.NaN;
     private double approachDeg = Double.NaN;
@@ -39,7 +41,7 @@ public final class TeleOpShotRegression {
     private boolean outputLimited;
     private String holdReason = "waiting for valid Pinpoint geometry";
 
-    /** Same target and pivot offset as ServoTurret. Lengths in inches, heading in radians. */
+    /** Same target as ServoTurret; calibration pivot offset. Lengths in inches, heading in radians. */
     public void updatePose(double robotX, double robotY, double headingRad,
                            double targetX, double targetY, boolean redAudienceCell) {
         liveGeometry = false;
@@ -52,8 +54,10 @@ public final class TeleOpShotRegression {
             holdReason = "selected cell has no shot calibration";
             return;
         }
-        double pivotX = ServoTurretAim.pivotX(robotX, headingRad);
-        double pivotY = ServoTurretAim.pivotY(robotY, headingRad);
+        // The fit was calibrated with the pivot 1.5 in behind center. Keep that here so the fit
+        // sees the same inputs it was calibrated on (the turret aim uses the re-measured 1.0 in).
+        double pivotX = robotX + CALIBRATION_PIVOT_FORWARD_IN * Math.cos(headingRad);
+        double pivotY = robotY + CALIBRATION_PIVOT_FORWARD_IN * Math.sin(headingRad);
         double lateral = pivotX - targetX;
         double forward = targetY - pivotY;
         double range = Math.hypot(lateral, forward);

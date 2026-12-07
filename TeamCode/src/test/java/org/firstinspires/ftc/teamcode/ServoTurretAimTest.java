@@ -45,10 +45,10 @@ public final class ServoTurretAimTest {
 
         Pose goal = Field.cellAimPoint(Alliance.RED, Field.CellSide.AUDIENCE);
         for (int i = 0; i < 200; i++) aim.update(true, 57, 7, Math.PI, goal.x(), goal.y(), .02);
-        near(ServoTurretAim.pivotX(57, Math.PI), 58.5, "rear pivot moves toward field +X at heading 180");
+        near(ServoTurretAim.pivotX(57, Math.PI), 58.0, "pivot 1 in behind center moves toward field +X at heading 180");
         near(ServoTurretAim.pivotY(7, Math.PI), 7, "start pivot Y");
-        near(aim.commandDeg(), 90.85937224364469, "measured pivot requires about 90.859 CW, no extra 90-degree offset");
-        near(RedGoalDistance.distanceFromTurret(new Pose(57, 7, Math.PI), goal), 50.00562468362934, "display uses same pivot as aim");
+        near(aim.commandDeg(), 91.432096184164635, "measured pivot requires about 91.43 CW, no extra 90-degree offset");
+        near(RedGoalDistance.distanceFromTurret(new Pose(57, 7, Math.PI), goal), 50.015622559356395, "display uses same pivot as aim");
         check(aim.servo1Position() > .79 && aim.servo1Position() < .80, "starting servo 1 position");
         near(aim.servo1Position(), aim.servo2Position(), "paired positions match at starting aim");
         check(RedGoalDistance.closestRedCell(new Pose(57, 7)) == Field.CellSide.AUDIENCE, "starting nearest goal");

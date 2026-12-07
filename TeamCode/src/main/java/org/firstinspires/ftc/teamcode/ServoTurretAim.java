@@ -14,8 +14,10 @@ public final class ServoTurretAim {
     public static double MAX_COMMAND_RATE_DEG_PER_SEC = 400.0;
     // Hold the same travel limit through the unreachable rear sector to avoid wrap chatter.
     private static final double WRAP_HYSTERESIS_DEG = 180.0 - MAX_ANGLE_DEG + 5.0;
-    // Rear-left coordinates: robot center (7, 7.5), turret pivot (7, 6) inches.
-    public static final double PIVOT_FORWARD_IN = -1.5;
+    // Turret turning axis relative to the center of the 18 x 14 in footprint (the point the
+    // Pinpoint offsets and resets use). Measured 2026-12-06: 10 in from the front edge = 1 in
+    // behind center, on the centerline. Was -1.5.
+    public static final double PIVOT_FORWARD_IN = -1.0;
     public static final double PIVOT_LEFT_IN = 0.0;
 
     public enum Status { WAITING_FOR_START, TRACKING, TRAVEL_LIMIT, INVALID_POSE, PAUSED }
