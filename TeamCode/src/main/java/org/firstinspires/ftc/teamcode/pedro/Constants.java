@@ -84,8 +84,10 @@ public class Constants {
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        c.xPodOffset.set(1.5);
-        c.yPodOffset.set(-5.5);
+        // Measured 2026-12-06 from the center of the 18 x 14 in footprint (same point the
+        // resets, start pose and turret pivot use).
+        c.xPodOffset.set(1.25);  // forward pod: 1.25 in LEFT of center (left = +)
+        c.yPodOffset.set(-6.0);  // strafe pod: 6 in BEHIND center (forward = +)
         c.offsetUnits.set(DistanceUnit.INCH);
         c.globalDistanceUnit.set(DistanceUnit.INCH);
         c.resetMode.set(PinpointLocalizer.ResetMode.RECALIBRATE_IMU);
