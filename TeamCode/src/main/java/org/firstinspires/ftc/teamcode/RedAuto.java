@@ -20,7 +20,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * THE PATH (one line per step in buildSteps()):
  *   1. Shoot the 4 preloads where the robot starts.
  *   2. Drive straight forward with the intake on, picking balls up off the field -> PICKUP1.
- *   3. Drive back to the start (0, 0, 0), no shot and no stop (moves on within 3 in).
+ *   3. Drive back to the start (0, 0, 0), no shot and no stop (moves on within 3 in). The intake
+ *      keeps running PICKUP1_LEAVE_INTAKE_S into this drive so the last balls get pulled in.
  *   4. Strafe right -> STRAFE1.
  *   5. Turn 90, drive straight across the field with the intake on -> CROSS1, shoot there.
  *   6. Turn 90, drive straight -> NAV1.
@@ -44,7 +45,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * SHOTS THE TURRET CAN'T REACH: the turret turns only +/-156 deg from straight ahead. If the goal
  * is farther around than SHOT_MAX_TURRET_DEG when a shot starts, the robot first turns in place
  * just enough to bring it within reach (CROSS1: ~34 deg left, the goal was ~174 deg behind it;
- * FLOWER1: ~21 deg right). Each shot also waits for the turret to settle on the goal.
+ * FLOWER1: ~21 deg right). Each shot then waits (up to AIM_MAX_S) for the turret to settle on
+ * the goal after the robot stops turning, before feeding.
  */
 @Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "TeleOp Scrimage")
 public class RedAuto extends OpMode {
@@ -85,9 +87,12 @@ public class RedAuto extends OpMode {
     static final double DROPDOWN_TRAVEL_S =  0.8;  // full sweep time, same as TeleOp
 
     static final double SPINUP_MAX_S      = 2.0;  // longest wait for the flywheels before feeding
+    static final double AIM_MAX_S         = 3.0;  // longest wait for the turret to settle on the goal
     static final double PRELOAD_FEED_S    = 1.5;  // feed time for the 4 preloads
     static final double COLLECTED_FEED_S  = 2.0;  // feed time for 4 collected balls
     static final double INTAKE_DWELL_S    = 1.0;  // intake keeps running after a pickup drive
+    // After the first pickup the intake keeps running this long while the robot drives away.
+    static final double PICKUP1_LEAVE_INTAKE_S = 1.0;
     // Pickup/flower approach drives are capped at 40% of top speed (~22 in/s).
     static final double INTAKE_SPEED_FRACTION = 0.4;
     static final double CREEP_SPEED       = 12.0; // in/s for the final creep into a FLOWER
@@ -125,6 +130,7 @@ public class RedAuto extends OpMode {
         final boolean passThrough; // DRIVE: move on within PASS_THROUGH_IN, no stop/settle
         boolean slow;           // INTAKE_DRIVE: capped at INTAKE_SPEED_FRACTION of top speed
         boolean creep;          // INTAKE_DRIVE: creep into the FLOWER after arriving
+        double leaveIntakeS;    // INTAKE_DRIVE: intake keeps running this long into the next step
 
         Step(String name, Kind kind, Pose target, double feedS, boolean dwell, boolean passThrough) {
             this.name = name;
@@ -141,7 +147,7 @@ public class RedAuto extends OpMode {
     private void buildSteps() {
         steps = new Step[] {
                 shoot("Shoot preloads", PRELOAD_FEED_S),
-                pickup("Drive forward, pick up off the field", PICKUP1),
+                leaveIntake(pickup("Drive forward, pick up off the field", PICKUP1), PICKUP1_LEAVE_INTAKE_S),
                 driveThrough("Back to the start (no stop)", START),
                 drive("Strafe right", STRAFE1),
                 intakeDrive("Turn 90, across the field, intake on", CROSS1),
@@ -184,6 +190,7 @@ public class RedAuto extends OpMode {
     private boolean feeding;        // SHOOT: feed started
     private boolean aiming;         // SHOOT: turning so the turret can reach the goal
     private double aimHeading;      // SHOOT: heading the aiming turn ends at
+    private double intakeTailEndS = -1; // autoTimer time the leftover intake run stops; -1 = none
     private boolean done;
     private final Timer stepTimer = new Timer();
     private final Timer phaseTimer = new Timer();
@@ -260,6 +267,10 @@ public class RedAuto extends OpMode {
         shooter.update(field, goal, cell);
 
         if (!done) updateStep();
+        if (intakeTailEndS >= 0 && autoTimer.seconds() >= intakeTailEndS) {
+            intakeTailEndS = -1;
+            if (!intakeWanted()) intakeMotor.setPower(0);
+        }
         moveDropdown();
 
         telemetry.addData("AUTO time", "%.1f s of 30", autoTimer.seconds());
@@ -298,7 +309,8 @@ public class RedAuto extends OpMode {
         creeping = false;
         feeding = false;
         aiming = false;
-        feedOff();
+        transferMotor.setPower(0);
+        if (intakeTailEndS < 0) intakeMotor.setPower(0); // else: leftover run from the last pickup
         Pose from = follower.pose();
         switch (step.kind) {
             case SHOOT: {
@@ -390,12 +402,16 @@ public class RedAuto extends OpMode {
                         Pose p = follower.pose();
                         follower.hold(new Pose(p.x(), p.y(), aimHeading));
                         stepTimer.reset(); // the flywheel/turret wait starts after the turn
+                        // The on-target timer may have run out mid-turn: settle again from here.
+                        turret.restartSettle();
                     }
                     break;
                 }
-                // Shoot no matter what: wait for the flywheels and the turret (capped), then feed.
-                if (!feeding && ((shooter.readyToShoot() && turret.isOnTarget())
-                        || stepTimer.seconds() >= SPINUP_MAX_S)) {
+                // Shoot no matter what, but give each its own capped wait: flywheels up to speed
+                // and the turret settled on the goal, then feed.
+                boolean flywheelsReady = shooter.readyToShoot() || stepTimer.seconds() >= SPINUP_MAX_S;
+                boolean turretReady = turret.isOnTarget() || stepTimer.seconds() >= AIM_MAX_S;
+                if (!feeding && flywheelsReady && turretReady) {
                     transferMotor.setPower(TRANSFER_POWER);
                     intakeMotor.setPower(INTAKE_POWER);
                     feeding = true;
@@ -439,7 +455,12 @@ public class RedAuto extends OpMode {
                             phaseTimer.reset();
                         }
                     } else if (dwelling && (!step.dwell || phaseTimer.seconds() >= INTAKE_DWELL_S)) {
-                        intakeMotor.setPower(0);
+                        if (step.leaveIntakeS > 0) {
+                            // Keep pulling the last balls in while the robot drives away.
+                            intakeTailEndS = autoTimer.seconds() + step.leaveIntakeS;
+                        } else {
+                            intakeMotor.setPower(0);
+                        }
                         dropdownTarget = DROPDOWN_UP;
                         next();
                     }
@@ -512,8 +533,15 @@ public class RedAuto extends OpMode {
     }
 
     private void feedOff() {
+        intakeTailEndS = -1;
         if (intakeMotor != null) intakeMotor.setPower(0);
         if (transferMotor != null) transferMotor.setPower(0);
+    }
+
+    /** Whether the current step itself is running the intake (so a leftover run must not stop it). */
+    private boolean intakeWanted() {
+        Step step = steps[stepIndex];
+        return !done && (step.kind == Kind.INTAKE_DRIVE || (step.kind == Kind.SHOOT && feeding));
     }
 
     /** Same sweep as TeleOp Scrimage: full 0 <-> 0.83 travel in DROPDOWN_TRAVEL_S. */
@@ -554,6 +582,12 @@ public class RedAuto extends OpMode {
     private static Step flowerPickup(String name, Pose target) {
         Step step = pickup(name, target);
         step.creep = true;
+        return step;
+    }
+
+    /** Keep the intake running `seconds` into the next step(s) after this pickup ends. */
+    private static Step leaveIntake(Step step, double seconds) {
+        step.leaveIntakeS = seconds;
         return step;
     }
 

@@ -15,6 +15,11 @@ public final class ServoTurret {
     private boolean enabled = true;
     private long lastNs;
     private double lastPosition = ServoTurretAim.NEUTRAL;
+    // There is no turret feedback, so estimate where it physically is: it follows the command at
+    // no more than this speed. Kept below the 400 deg/s command limit on purpose, so isOnTarget()
+    // waits for a real (loaded, slower) servo to arrive. Lower it if shots still go early.
+    public static double PHYSICAL_RATE_DEG_PER_SEC = 300.0;
+    private double estimatedDeg = 0.0; // the constructor centers the turret (0 deg)
 
     public ServoTurret(HardwareMap hardwareMap) {
         servo1 = hardwareMap.get(ServoImplEx.class, "turretServo");
@@ -59,6 +64,7 @@ public final class ServoTurret {
             servo2.setPosition(aim.servo2Position());
             lastPosition = aim.servo1Position();
         }
+        followCommand(dt);
         trackOnTarget(write, now);
     }
 
@@ -89,20 +95,37 @@ public final class ServoTurret {
             servo2.setPosition(aim.servo2Position());
             lastPosition = aim.servo1Position();
         }
+        followCommand(dt);
         trackOnTarget(write, now);
     }
 
+    /** Move the physical-position estimate toward the command at PHYSICAL_RATE_DEG_PER_SEC. */
+    private void followCommand(double dt) {
+        if (!Double.isFinite(dt) || dt <= 0) return;
+        double maxStep = PHYSICAL_RATE_DEG_PER_SEC * dt;
+        estimatedDeg += Math.max(-maxStep, Math.min(maxStep, aim.commandDeg() - estimatedDeg));
+    }
+
     private void trackOnTarget(boolean write, long now) {
-        if (write && aim.commandOnTarget(ON_TARGET_DEG)) {
+        boolean arrived = Math.abs(aim.commandDeg() - estimatedDeg) <= ON_TARGET_DEG;
+        if (write && arrived && aim.commandOnTarget(ON_TARGET_DEG)) {
             if (onTargetSinceNs == 0) onTargetSinceNs = now;
         } else {
             onTargetSinceNs = 0;
         }
     }
 
-    /** Works after either update() or updateAuto(). */
+    /**
+     * Command on the aim AND the estimated physical turret there, continuously for SETTLE_SECONDS.
+     * Works after either update() or updateAuto().
+     */
     public boolean isOnTarget() {
         return onTargetSinceNs != 0 && (System.nanoTime() - onTargetSinceNs) / 1e9 >= SETTLE_SECONDS;
+    }
+
+    /** Make isOnTarget() wait a fresh SETTLE_SECONDS, e.g. once the robot finishes a turn. */
+    public void restartSettle() {
+        onTargetSinceNs = 0;
     }
 
     /** Goal direction from the last update, degrees clockwise from the robot's front (NaN if none). */
@@ -117,6 +140,8 @@ public final class ServoTurret {
                 aim.bearingDeg(), aim.reachableDeg(), aim.commandDeg());
         telemetry.addData("Turret servo commands 1 / 2", "%.4f / %.4f",
                 aim.servo1Position(), aim.servo2Position());
+        telemetry.addData("Turret estimated angle / on target", "%.1f deg CW / %s",
+                estimatedDeg, isOnTarget() ? "YES" : "no");
         telemetry.addLine("Gamepad 2 Share: pause/resume turret aim. Commanded angle is not measured feedback.");
         if (aim.status() == ServoTurretAim.Status.TRAVEL_LIMIT) {
             telemetry.addLine("Goal outside turret travel: turn the robot to bring it within range.");
