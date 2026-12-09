@@ -40,6 +40,11 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * TeleOpShotRegression RPM/hood (ScrimageShooter). Both need the robot's FIELD position, so the
  * start-relative pose is converted through Field.RED_START = TeleOp's start (57, 7, 180).
  * Start the robot on TeleOp's start spot for the tracking to be right.
+ *
+ * SHOTS THE TURRET CAN'T REACH: the turret turns only +/-156 deg from straight ahead. If the goal
+ * is farther around than SHOT_MAX_TURRET_DEG when a shot starts, the robot first turns in place
+ * just enough to bring it within reach (CROSS1: ~34 deg left, the goal was ~174 deg behind it;
+ * FLOWER1: ~21 deg right). Each shot also waits for the turret to settle on the goal.
  */
 @Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "TeleOp Scrimage")
 public class RedAuto extends OpMode {
@@ -101,6 +106,9 @@ public class RedAuto extends OpMode {
     // EVERY drive in the auto runs at half of top speed (~27 in/s) for consistency.
     static final double DRIVE_SPEED_FRACTION = 0.5;
     static final double TURN_THRESHOLD_DEG = 5.0; // turn in place first if off by more than this
+    // Before a shot, turn in place so the goal is no more than this far from straight ahead
+    // (turret limit is 156 deg; the margin covers odometry drift).
+    static final double SHOT_MAX_TURRET_DEG = 140.0;
 
     // ===================================================================
     // STEPS
@@ -174,6 +182,8 @@ public class RedAuto extends OpMode {
     private boolean creeping;       // flower pickup: creeping in until pressed on the FLOWER
     private double stalledSinceS = -1;
     private boolean feeding;        // SHOOT: feed started
+    private boolean aiming;         // SHOOT: turning so the turret can reach the goal
+    private double aimHeading;      // SHOOT: heading the aiming turn ends at
     private boolean done;
     private final Timer stepTimer = new Timer();
     private final Timer phaseTimer = new Timer();
@@ -254,7 +264,8 @@ public class RedAuto extends OpMode {
 
         telemetry.addData("AUTO time", "%.1f s of 30", autoTimer.seconds());
         telemetry.addData("Step", done ? "DONE" : (stepIndex + 1) + "/" + steps.length + " "
-                + steps[stepIndex].name + (turning ? " (turning)" : creeping ? " (creeping into flower)" : dwelling ? " (intake dwell)" : ""));
+                + steps[stepIndex].name + (turning ? " (turning)" : aiming ? " (turning so the turret can reach)"
+                : creeping ? " (creeping into flower)" : dwelling ? " (intake dwell)" : ""));
         Pose p = follower.pose();
         telemetry.addData("Pose from start", "x %.1f  y %.1f  h %.0f", p.x(), p.y(), Math.toDegrees(p.heading()));
         telemetry.addData("Field pose", "x %.1f  y %.1f  h %.0f  -> %s CELL",
@@ -286,12 +297,22 @@ public class RedAuto extends OpMode {
         dwelling = false;
         creeping = false;
         feeding = false;
+        aiming = false;
         feedOff();
         Pose from = follower.pose();
         switch (step.kind) {
-            case SHOOT:
-                follower.hold(from); // shoot right where the robot is
+            case SHOOT: {
+                double turnDeg = shotTurnDeg();
+                if (turnDeg != 0) {
+                    // Goal is past the turret's travel: turn just enough for it to aim, then shoot.
+                    aiming = true;
+                    aimHeading = from.heading() + Math.toRadians(turnDeg);
+                    follower.follow(turnPath(from, aimHeading));
+                } else {
+                    follower.hold(from); // shoot right where the robot is
+                }
                 break;
+            }
             case INTAKE_DRIVE:
                 dropdownTarget = DROPDOWN_DOWN;
                 intakeMotor.setPower(INTAKE_POWER);
@@ -361,8 +382,20 @@ public class RedAuto extends OpMode {
         Step step = steps[stepIndex];
         switch (step.kind) {
             case SHOOT:
-                // Shoot no matter what: wait only for the flywheels (capped), then feed.
-                if (!feeding && (shooter.readyToShoot() || stepTimer.seconds() >= SPINUP_MAX_S)) {
+                if (aiming) {
+                    double headingError = Math.abs(angleDiffDeg(aimHeading, follower.pose().heading()));
+                    if (headingError <= TURN_DONE_DEG || !follower.isBusy()
+                            || phaseTimer.seconds() >= TURN_TIMEOUT_S) {
+                        aiming = false;
+                        Pose p = follower.pose();
+                        follower.hold(new Pose(p.x(), p.y(), aimHeading));
+                        stepTimer.reset(); // the flywheel/turret wait starts after the turn
+                    }
+                    break;
+                }
+                // Shoot no matter what: wait for the flywheels and the turret (capped), then feed.
+                if (!feeding && ((shooter.readyToShoot() && turret.isOnTarget())
+                        || stepTimer.seconds() >= SPINUP_MAX_S)) {
                     transferMotor.setPower(TRANSFER_POWER);
                     intakeMotor.setPower(INTAKE_POWER);
                     feeding = true;
@@ -448,6 +481,20 @@ public class RedAuto extends OpMode {
         Pose turnEnd = new Pose(from.x() + 0.5 * Math.cos(heading),
                 from.y() + 0.5 * Math.sin(heading), heading);
         return line(from, turnEnd).constant(heading);
+    }
+
+    /**
+     * Degrees to turn in place (CCW positive) so the goal sits SHOT_MAX_TURRET_DEG from straight
+     * ahead, on the side the turret already points to (so it doesn't swing all the way across);
+     * 0 when the turret can already aim at it.
+     */
+    private double shotTurnDeg() {
+        double bearing = turret.bearingDeg(); // clockwise from the front, from this loop's update
+        if (!Double.isFinite(bearing) || Math.abs(bearing) <= SHOT_MAX_TURRET_DEG) return 0;
+        double command = turret.commandDeg();
+        double side = command != 0 ? Math.signum(command) : Math.signum(bearing);
+        // Turning the robot CCW by d degrees changes the goal's clockwise bearing by +d.
+        return TurretAim.wrapDeg(side * SHOT_MAX_TURRET_DEG - bearing);
     }
 
     private static double angleDiffDeg(double a, double b) {

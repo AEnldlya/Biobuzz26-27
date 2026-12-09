@@ -59,6 +59,7 @@ public final class ServoTurret {
             servo2.setPosition(aim.servo2Position());
             lastPosition = aim.servo1Position();
         }
+        trackOnTarget(write, now);
     }
 
     // Autonomous: Axon servos have no feedback, so "on target" = the command has been on the aim
@@ -88,6 +89,10 @@ public final class ServoTurret {
             servo2.setPosition(aim.servo2Position());
             lastPosition = aim.servo1Position();
         }
+        trackOnTarget(write, now);
+    }
+
+    private void trackOnTarget(boolean write, long now) {
         if (write && aim.commandOnTarget(ON_TARGET_DEG)) {
             if (onTargetSinceNs == 0) onTargetSinceNs = now;
         } else {
@@ -95,9 +100,16 @@ public final class ServoTurret {
         }
     }
 
+    /** Works after either update() or updateAuto(). */
     public boolean isOnTarget() {
         return onTargetSinceNs != 0 && (System.nanoTime() - onTargetSinceNs) / 1e9 >= SETTLE_SECONDS;
     }
+
+    /** Goal direction from the last update, degrees clockwise from the robot's front (NaN if none). */
+    public double bearingDeg() { return aim.bearingDeg(); }
+
+    /** Commanded turret angle, degrees clockwise from the robot's front. */
+    public double commandDeg() { return aim.commandDeg(); }
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Turret auto aim", aim.status());
