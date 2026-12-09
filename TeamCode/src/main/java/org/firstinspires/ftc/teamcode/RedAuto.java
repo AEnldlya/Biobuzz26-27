@@ -23,7 +23,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *   3. Drive back to the start (0, 0, 0), no shot and no stop (moves on within 3 in). The intake
  *      keeps running PICKUP1_LEAVE_INTAKE_S into this drive so the last balls get pulled in.
  *   4. Strafe right -> STRAFE1.
- *   5. Turn 90, drive straight across the field with the intake on -> CROSS1, shoot there.
+ *   5. Turn 90, drive straight across the field with the intake on -> CROSS1. Turn to heading
+ *      CROSS1_SHOT_HEADING_DEG (0) and shoot there.
  *   6. Turn 90, drive straight -> NAV1.
  *   7. Turn 90, drive straight into flower 1 with the intake on -> FLOWER1. Shoot right there.
  *   8. Drive backwards -> BACK1.
@@ -42,11 +43,10 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * start-relative pose is converted through Field.RED_START = TeleOp's start (57, 7, 180).
  * Start the robot on TeleOp's start spot for the tracking to be right.
  *
- * SHOTS THE TURRET CAN'T REACH: the turret turns only +/-156 deg from straight ahead. If the goal
- * is farther around than SHOT_MAX_TURRET_DEG when a shot starts, the robot first turns in place
- * just enough to bring it within reach (CROSS1: ~34 deg left, the goal was ~174 deg behind it;
- * FLOWER1: ~21 deg right). Each shot then waits (up to AIM_MAX_S) for the turret to settle on
- * the goal after the robot stops turning, before feeding.
+ * SHOT HEADINGS: a shot with its own heading (CROSS1) turns to it first. Any other shot where the
+ * goal is past the turret's +/-156 deg travel (more than SHOT_MAX_TURRET_DEG around) turns in
+ * place just enough to bring it within reach (FLOWER1: ~20 deg right). Each shot then waits (up
+ * to AIM_MAX_S) for the robot to be on its shot heading and the turret settled on the goal.
  */
 @Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "TeleOp Scrimage")
 public class RedAuto extends OpMode {
@@ -73,6 +73,10 @@ public class RedAuto extends OpMode {
     static final Pose FLOWER2  = point(47, -70, 0); // turn 90 RIGHT, straight INTO flower 2
     static final Pose END_POSE = point(0, -100, 0); // near flower 1, after the reverse path
 
+    // The CROSS1 shot (2nd shot): turn to this heading first, then shoot. 0 = facing the way the
+    // robot faced at the start, which is also NAV1's heading, so the next drive needs no turn.
+    static final double CROSS1_SHOT_HEADING_DEG = 0.0;
+
     // Shoot the flower-2 balls at END_POSE (the path description ends there; set false to skip).
     static final boolean SHOOT_AT_END = true;
 
@@ -92,7 +96,7 @@ public class RedAuto extends OpMode {
     static final double COLLECTED_FEED_S  = 2.0;  // feed time for 4 collected balls
     static final double INTAKE_DWELL_S    = 1.0;  // intake keeps running after a pickup drive
     // After the first pickup the intake keeps running this long while the robot drives away.
-    static final double PICKUP1_LEAVE_INTAKE_S = 1.0;
+    static final double PICKUP1_LEAVE_INTAKE_S = 4.0;
     // Pickup/flower approach drives are capped at 40% of top speed (~22 in/s).
     static final double INTAKE_SPEED_FRACTION = 0.4;
     static final double CREEP_SPEED       = 12.0; // in/s for the final creep into a FLOWER
@@ -114,6 +118,8 @@ public class RedAuto extends OpMode {
     // Before a shot, turn in place so the goal is no more than this far from straight ahead
     // (turret limit is 156 deg; the margin covers odometry drift).
     static final double SHOT_MAX_TURRET_DEG = 140.0;
+    // A shot feeds only once the robot is within this of its shot heading (or after AIM_MAX_S).
+    static final double SHOT_HEADING_TOL_DEG = 3.0;
 
     // ===================================================================
     // STEPS
@@ -131,6 +137,7 @@ public class RedAuto extends OpMode {
         boolean slow;           // INTAKE_DRIVE: capped at INTAKE_SPEED_FRACTION of top speed
         boolean creep;          // INTAKE_DRIVE: creep into the FLOWER after arriving
         double leaveIntakeS;    // INTAKE_DRIVE: intake keeps running this long into the next step
+        double shotHeading = Double.NaN; // SHOOT: turn to this heading (rad) first; NaN = none
 
         Step(String name, Kind kind, Pose target, double feedS, boolean dwell, boolean passThrough) {
             this.name = name;
@@ -151,7 +158,7 @@ public class RedAuto extends OpMode {
                 driveThrough("Back to the start (no stop)", START),
                 drive("Strafe right", STRAFE1),
                 intakeDrive("Turn 90, across the field, intake on", CROSS1),
-                shoot("Shoot ground balls at CROSS1", COLLECTED_FEED_S),
+                shootFacing("Shoot ground balls at CROSS1", COLLECTED_FEED_S, CROSS1_SHOT_HEADING_DEG),
                 drive("Turn 90, drive", NAV1),
                 flowerPickup("Turn 90, into flower 1", FLOWER1),
                 shoot("Shoot at flower 1", COLLECTED_FEED_S),
@@ -188,8 +195,8 @@ public class RedAuto extends OpMode {
     private boolean creeping;       // flower pickup: creeping in until pressed on the FLOWER
     private double stalledSinceS = -1;
     private boolean feeding;        // SHOOT: feed started
-    private boolean aiming;         // SHOOT: turning so the turret can reach the goal
-    private double aimHeading;      // SHOOT: heading the aiming turn ends at
+    private boolean aiming;         // SHOOT: turning to the shot heading
+    private double aimHeading;      // SHOOT: heading the robot shoots at
     private double intakeTailEndS = -1; // autoTimer time the leftover intake run stops; -1 = none
     private boolean done;
     private final Timer stepTimer = new Timer();
@@ -275,7 +282,7 @@ public class RedAuto extends OpMode {
 
         telemetry.addData("AUTO time", "%.1f s of 30", autoTimer.seconds());
         telemetry.addData("Step", done ? "DONE" : (stepIndex + 1) + "/" + steps.length + " "
-                + steps[stepIndex].name + (turning ? " (turning)" : aiming ? " (turning so the turret can reach)"
+                + steps[stepIndex].name + (turning ? " (turning)" : aiming ? " (turning to shot heading)"
                 : creeping ? " (creeping into flower)" : dwelling ? " (intake dwell)" : ""));
         Pose p = follower.pose();
         telemetry.addData("Pose from start", "x %.1f  y %.1f  h %.0f", p.x(), p.y(), Math.toDegrees(p.heading()));
@@ -314,14 +321,16 @@ public class RedAuto extends OpMode {
         Pose from = follower.pose();
         switch (step.kind) {
             case SHOOT: {
-                double turnDeg = shotTurnDeg();
-                if (turnDeg != 0) {
-                    // Goal is past the turret's travel: turn just enough for it to aim, then shoot.
+                // The step's own shot heading, else turn only if the goal is past the turret's
+                // travel (just enough for it to aim; 0 when it can already reach).
+                aimHeading = !Double.isNaN(step.shotHeading) ? step.shotHeading
+                        : from.heading() + Math.toRadians(shotTurnDeg());
+                if (Math.abs(angleDiffDeg(aimHeading, from.heading())) > TURN_THRESHOLD_DEG) {
                     aiming = true;
-                    aimHeading = from.heading() + Math.toRadians(turnDeg);
                     follower.follow(turnPath(from, aimHeading));
                 } else {
-                    follower.hold(from); // shoot right where the robot is
+                    // Shoot right where the robot is; the hold squares up the last few degrees.
+                    follower.hold(new Pose(from.x(), from.y(), aimHeading));
                 }
                 break;
             }
@@ -407,11 +416,14 @@ public class RedAuto extends OpMode {
                     }
                     break;
                 }
-                // Shoot no matter what, but give each its own capped wait: flywheels up to speed
-                // and the turret settled on the goal, then feed.
-                boolean flywheelsReady = shooter.readyToShoot() || stepTimer.seconds() >= SPINUP_MAX_S;
-                boolean turretReady = turret.isOnTarget() || stepTimer.seconds() >= AIM_MAX_S;
-                if (!feeding && flywheelsReady && turretReady) {
+                // Shoot no matter what, but give each its own capped wait: flywheels up to speed,
+                // and the robot on its shot heading with the turret settled on the goal.
+                double waitS = stepTimer.seconds();
+                boolean flywheelsReady = shooter.readyToShoot() || waitS >= SPINUP_MAX_S;
+                boolean onHeading = Math.abs(angleDiffDeg(aimHeading, follower.pose().heading()))
+                        <= SHOT_HEADING_TOL_DEG;
+                boolean aimed = (onHeading && turret.isOnTarget()) || waitS >= AIM_MAX_S;
+                if (!feeding && flywheelsReady && aimed) {
                     transferMotor.setPower(TRANSFER_POWER);
                     intakeMotor.setPower(INTAKE_POWER);
                     feeding = true;
@@ -560,6 +572,13 @@ public class RedAuto extends OpMode {
 
     private static Step shoot(String name, double feedS) {
         return new Step(name, Kind.SHOOT, null, feedS, false, false);
+    }
+
+    /** Shoot after turning to a set heading (degrees, start-relative like the poses). */
+    private static Step shootFacing(String name, double feedS, double headingDeg) {
+        Step step = shoot(name, feedS);
+        step.shotHeading = Math.toRadians(headingDeg);
+        return step;
     }
 
     private static Step drive(String name, Pose target) {
