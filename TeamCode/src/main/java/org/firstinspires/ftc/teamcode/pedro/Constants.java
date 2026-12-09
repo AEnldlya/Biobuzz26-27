@@ -31,33 +31,50 @@ import org.firstinspires.ftc.teamcode.FieldLocalizer;
 @Config
 public class Constants {
 
+    // Values marked "tuned" come from the ForesightTuner auto-tune run on 2026-12-08.
+
     // ---- Translational correction (how hard the robot pushes back onto the path line) ----
-    // kP_near: P gain when the robot is LESS than translationalErrorThreshold inches off the path.
-    // kP_far:  P gain when the robot is MORE than translationalErrorThreshold inches off.
-    // Near uses a higher gain for a crisp snap-to-line; far uses lower to avoid overcorrecting.
-    // If the robot is jerky/oscillating on straight runs: lower kP_near first.
-    public static double kP_near = 0.2;
-    public static double kP_far  = 0.5;
-    public static double translationalErrorThreshold = 4.0; // inches
+    // _near: P gain when the robot is LESS than translationalErrorThreshold inches off the path.
+    // _far:  P gain when the robot is MORE than that. Far is the stronger gain so big errors close
+    // fast; near is softer so the robot settles onto the line without oscillating.
+    // If the robot is jerky/oscillating on straight runs: lower the _near gain first.
+    public static double kP_forward_near = 0.25871; // tuned
+    public static double kP_forward_far  = 0.70021; // tuned
+    public static double kP_strafe_near  = 0.14833; // tuned
+    public static double kP_strafe_far   = 0.40147; // tuned
+    public static double translationalErrorThreshold = 2.5; // inches (the tuner's gains assume 2.5)
 
     // ---- Heading correction (how hard the robot turns to fix its facing) ----
+    // NOT tuned: the tuner's heading test returned NaN, so this stays hand-set.
     // If the robot spins back and forth: lower kP_heading.
     public static double kP_heading = .7;
 
-    // ---- Drive feedforward (how much power the robot applies per inch/sec of target speed) ----
-    // Set maxForwardVelocity and maxStrafeVelocity to the robot's actual top speed (inches/sec).
-    // Run the robot at full power and measure how fast it goes. kV is derived automatically.
-    // If the robot is sluggish / undershoots speed targets: increase these values.
-    // If the robot runs too hot and overshoots: decrease them.
-    public static double maxForwardVelocity = 54.968; // in/s
-    public static double maxStrafeVelocity  = 44.004; // in/s
+    // ---- Drive feedforward ----
+    // maxForwardVelocity / maxStrafeVelocity: top speed at full power (in/s). RedAuto also caps
+    // its path speed as a fraction of maxForwardVelocity.
+    public static double maxForwardVelocity = 60.195; // in/s, tuned
+    public static double maxStrafeVelocity  = 41.879; // in/s, tuned
+    // coastKV / brakeKV: power per in/s of target speed while cruising / while slowing down.
+    // If the robot is sluggish / undershoots speed targets: raise them. If it runs hot: lower them.
+    public static double coastKV = 0.020362; // tuned
+    public static double brakeKV = 0.017307; // tuned
 
     // ---- Braking / deceleration ----
     // naturalForwardDecel / naturalStrafeDecel: how fast the robot slows down on its own (in/s^2).
     // Pedro uses these to predict where to start braking so the robot stops at the right point.
     // If the robot overshoots waypoints: increase these. If it brakes too early: decrease them.
-    public static double naturalForwardDecel = 68.3;  // in/s^2
-    public static double naturalStrafeDecel  = 79.305; // in/s^2
+    public static double naturalForwardDecel = 34.052; // in/s^2, tuned
+    public static double naturalStrafeDecel  = 80.384; // in/s^2, tuned (old value was 79.3)
+
+    // Predicted stopping distance when Pedro brakes: d = linear * v + quadratic * v^2
+    // (d in inches, v in in/s).
+    public static double forwardBrakeLinear    = 0.081092;  // tuned
+    public static double forwardBrakeQuadratic = 0.0030998; // tuned
+    // NOT tuned: the strafe braking fit came back as 0.688 v - 0.0129 v^2. A negative v^2 term
+    // predicts SHORTER stops at higher speed and has no answer beyond ~9 in, which breaks Pedro's
+    // brake-point math for any move more than ~26 deg off straight ahead. Kept the old estimate:
+    // a small linear term plus v^2 / (2 * naturalStrafeDecel).
+    public static double strafeBrakeLinear = 0.02;
 
     // ---- Path end tolerance ----
     // translationalConstraint: how close (inches) the robot must be to the target for Pedro to
@@ -98,14 +115,16 @@ public class Constants {
     });
 
     public static ForesightConfig foresightConfig = new ForesightConfig(c -> {
-        c.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
-        c.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
-        c.coast.set(Controller.proportionalFeedforward(1 / maxForwardVelocity));
-        c.brake.set(Controller.proportionalFeedforward(1 / maxForwardVelocity));
+        c.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_forward_near)).put(translationalErrorThreshold, Controller.proportional(kP_forward_far)));
+        c.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_strafe_near)).put(translationalErrorThreshold, Controller.proportional(kP_strafe_far)));
+        c.coast.set(Controller.proportionalFeedforward(coastKV));
+        c.brake.set(Controller.proportionalFeedforward(brakeKV));
         c.headingFeedback.set(Controller.proportional(kP_heading));
+        // NOT tuned: the tuner gave (3.71, -0.438), i.e. ~7 rad (400 deg) of predicted turn while
+        // braking from 3 rad/s, and a negative v^2 term. Kept the previous preset.
         c.headingBrakeCoefficients.set(Vector2D.cartesian(0.02, 0.04));
-        c.linearBrakeCoefficients.set(Matrix.diag(0.02, 0.02));
-        c.quadraticBrakeCoefficients.set(Matrix.diag(1.0 / (2 * naturalForwardDecel), 1.0 / (2 * naturalStrafeDecel)));
+        c.linearBrakeCoefficients.set(Matrix.diag(forwardBrakeLinear, strafeBrakeLinear));
+        c.quadraticBrakeCoefficients.set(Matrix.diag(forwardBrakeQuadratic, 1.0 / (2 * naturalStrafeDecel)));
         c.maxAchievableForwardVelocity.set(maxForwardVelocity);
         c.maxAchievableStrafeVelocity.set(maxStrafeVelocity);
         c.naturalForwardDeceleration.set(naturalForwardDecel);
@@ -120,12 +139,13 @@ public class Constants {
      * Not needed during competition — the values are baked in at INIT.
      */
     public static void applyTuning() {
-        foresightConfig.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
-        foresightConfig.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_near)).put(translationalErrorThreshold, Controller.proportional(kP_far)));
-        foresightConfig.coast.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
-        foresightConfig.brake.set(Controller.proportionalFeedforward(1.0 / maxForwardVelocity));
+        foresightConfig.forwardTranslational.set(Controller.piecewise(Controller.proportional(kP_forward_near)).put(translationalErrorThreshold, Controller.proportional(kP_forward_far)));
+        foresightConfig.strafeTranslational.set(Controller.piecewise(Controller.proportional(kP_strafe_near)).put(translationalErrorThreshold, Controller.proportional(kP_strafe_far)));
+        foresightConfig.coast.set(Controller.proportionalFeedforward(coastKV));
+        foresightConfig.brake.set(Controller.proportionalFeedforward(brakeKV));
         foresightConfig.headingFeedback.set(Controller.proportional(kP_heading));
-        foresightConfig.quadraticBrakeCoefficients.set(Matrix.diag(1.0 / (2 * naturalForwardDecel), 1.0 / (2 * naturalStrafeDecel)));
+        foresightConfig.linearBrakeCoefficients.set(Matrix.diag(forwardBrakeLinear, strafeBrakeLinear));
+        foresightConfig.quadraticBrakeCoefficients.set(Matrix.diag(forwardBrakeQuadratic, 1.0 / (2 * naturalStrafeDecel)));
         foresightConfig.maxAchievableForwardVelocity.set(maxForwardVelocity);
         foresightConfig.maxAchievableStrafeVelocity.set(maxStrafeVelocity);
         foresightConfig.naturalForwardDeceleration.set(naturalForwardDecel);
