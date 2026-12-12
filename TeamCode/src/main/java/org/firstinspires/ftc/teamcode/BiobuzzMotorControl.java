@@ -238,6 +238,7 @@ public class BiobuzzMotorControl extends OpMode {
 
     @Override
     public void stop() {
+        if (servoTurret != null) servoTurret.stop();
         intakeMotor.setPower(0.0);
         transferMotor.setPower(0.0);
         shooterMotor.setVelocity(0.0);

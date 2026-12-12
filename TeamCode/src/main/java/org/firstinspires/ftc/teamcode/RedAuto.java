@@ -48,7 +48,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * place just enough to bring it within reach (FLOWER1: ~20 deg right). Each shot then waits (up
  * to AIM_MAX_S) for the robot to be on its shot heading and the turret settled on the goal.
  */
-@Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "TeleOp Scrimage")
+@Autonomous(name = "RED AUTO", group = "Biobuzz", preselectTeleOp = "Red Scrimage TeleOp")
 public class RedAuto extends OpMode {
 
     // ===================================================================
@@ -263,6 +263,11 @@ public class RedAuto extends OpMode {
             return;
         }
         Constants.applyTuning(); // apply live dashboard tuning changes
+        if (autoTimer.seconds() >= 29.0) {
+            stop();
+            requestOpModeStop();
+            return;
+        }
         hubs.clearCache();
         follower.update();
 
@@ -301,6 +306,7 @@ public class RedAuto extends OpMode {
         }
         feedOff();
         if (shooter != null) shooter.stop();
+        if (turret != null) turret.center();
     }
 
     // ===================================================================
@@ -490,6 +496,7 @@ public class RedAuto extends OpMode {
             done = true;
             feedOff();
             shooter.stop();
+            turret.center();
             follower.hold(follower.pose());
             return;
         }

@@ -25,7 +25,8 @@ public final class ServoTurretAimTest {
         ServoTurretAim aim = new ServoTurretAim();
         near(aim.servo1Position(), .5, "servo 1 forward neutral");
         near(aim.servo2Position(), .5, "servo 2 forward neutral");
-        near(ServoTurretAim.MAX_ANGLE_DEG, 156.41379666, "ratio is turret turns per servo turn");
+        near(ServoTurretAim.TURRET_RANGE_DEG / 2, 156.41379666, "ratio is turret turns per servo turn");
+        near(ServoTurretAim.MAX_ANGLE_DEG, 156.41379666, "original calibrated endpoints restored");
         check(aim.status() == ServoTurretAim.Status.WAITING_FOR_START, "no auto movement during init");
 
         // Fixed field goal while the chassis rotates; the turret cancels chassis heading.
@@ -98,8 +99,8 @@ public final class ServoTurretAimTest {
                 "long pause caps the command step at 50 ms of travel");
         settle(rate, 0, 0, 0, -48, -1);
         near(rate.commandDeg(), ServoTurretAim.MAX_ANGLE_DEG, "rear goal clamps at clockwise stop");
-        near(rate.servo1Position(), 1, "full servo 1 range");
-        near(rate.servo2Position(), 1, "full servo 2 matching range");
+        near(rate.servo1Position(), 1.0, "servo 1 original calibrated endpoint");
+        near(rate.servo2Position(), 1.0, "servo 2 original calibrated endpoint");
         check(rate.status() == ServoTurretAim.Status.TRAVEL_LIMIT, "unreachable goal clearly reported");
         for (int i = 0; i < 100; i++) stepFromPivot(rate, 0, 0, 0, -48, i % 2 == 0 ? .01 : -.01, .02);
         near(rate.commandDeg(), ServoTurretAim.MAX_ANGLE_DEG, "heading wrap noise does not sweep turret");
@@ -113,7 +114,74 @@ public final class ServoTurretAimTest {
                     && rate.servo2Position() >= 0 && rate.servo2Position() <= 1, "commands stay in servo travel");
             near(rate.servo1Position(), rate.servo2Position(), "same-direction outputs remain synchronized");
         }
+        for (boolean moving : new boolean[]{false, true}) {
+            verifyDirectTracking(1, moving);
+            verifyDirectTracking(-1, moving);
+            verifyResetDuringMove(1, moving);
+            verifyResetDuringMove(-1, moving);
+        }
+        verifyMotorTravel();
         System.out.println("ServoTurretAim: " + checks + " checks passed");
+    }
+
+    private static void verifyDirectTracking(int side, boolean moving) {
+        ServoTurretAim aim = new ServoTurretAim();
+        for (int i = 0; i < 100; i++) bearingStep(aim, side * 170, moving);
+        near(aim.commandDeg(), side * ServoTurretAim.MAX_ANGLE_DEG, "at calibrated stop");
+        for (int i = 0; i < 20; i++) bearingStep(aim, i % 2 == 0 ? 179.99 : -179.99, moving);
+        near(aim.commandDeg(), side * ServoTurretAim.MAX_ANGLE_DEG, "rear noise holds existing stop");
+
+        bearingStep(aim, -side * 130, moving);
+        near(aim.reachableDeg(), -side * 130, "current target selected directly");
+        check(!aim.commandOnTarget(2), "not ready before command reaches target");
+        for (int i = 0; i < 5; i++) bearingStep(aim, -side * 130, moving);
+        double previous = aim.commandDeg();
+        bearingStep(aim, side * 140, moving);
+        near(aim.reachableDeg(), side * 140, "changed target replaces opposite-side target immediately");
+        check(side * (aim.commandDeg() - previous) > 0, "command immediately reverses toward live target");
+        check(side * aim.commandDeg() > 0, "no forced visit to neutral or opposite endpoint");
+        for (int i = 0; i < 100; i++) {
+            previous = aim.commandDeg();
+            bearingStep(aim, side * 140, moving);
+            check(Math.abs(aim.commandDeg() - previous) <=
+                    ServoTurretAim.MAX_COMMAND_RATE_DEG_PER_SEC * .02 + 1e-7, "restored slew limit");
+            near(aim.servo1Position(), aim.servo2Position(), "paired servo commands remain matched");
+        }
+        near(aim.commandDeg(), side * 140, "live target reached");
+        check(aim.commandOnTarget(2), "readiness resumes at live target");
+    }
+
+    private static void verifyResetDuringMove(int side, boolean moving) {
+        ServoTurretAim aim = new ServoTurretAim();
+        for (int i = 0; i < 100; i++) bearingStep(aim, side * 170, moving);
+        bearingStep(aim, -side * 130, moving);
+        double held = aim.commandDeg();
+        aim.resetTracking();
+        near(aim.commandDeg(), held, "field reset preserves mechanical turret command");
+        check(!aim.commandOnTarget(2), "reset clears readiness");
+        check(!aim.update(true, Double.NaN, 0, 0, 48, 0, .02), "reset waits for fresh pose");
+        near(aim.commandDeg(), held, "missing pose holds position");
+        bearingStep(aim, side * 100, moving);
+        near(aim.reachableDeg(), side * 100, "fresh pose selects new target without a stored sweep");
+        for (int i = 0; i < 100; i++) bearingStep(aim, side * 100, moving);
+        near(aim.commandDeg(), side * 100, "either reset settles at current target");
+    }
+
+    private static void bearingStep(ServoTurretAim aim, double bearing, boolean moving) {
+        double gx = 48 * Math.cos(Math.toRadians(bearing));
+        double gy = -48 * Math.sin(Math.toRadians(bearing));
+        double x = -ServoTurretAim.PIVOT_FORWARD_IN;
+        if (moving) aim.updateMoving(true, x, 0, 0, 0, 0, 0, gx, gy, .5, .02);
+        else aim.update(true, x, 0, 0, gx, gy, .02);
+    }
+
+    private static void verifyMotorTravel() {
+        for (int side : new int[]{-1, 1}) {
+            near(TurretAim.reachableAngle(-side * 160, side * 180, -180, 180, 15),
+                    -side * 160, "motor direct mechanical target");
+            near(TurretAim.reachableAngle(side * 179, side * 80, -180, 180, 15),
+                    side * 179, "motor immediately follows new target without latched sweep");
+        }
     }
 
     private static void settle(ServoTurretAim aim, double x, double y, double headingDeg, double gx, double gy) {

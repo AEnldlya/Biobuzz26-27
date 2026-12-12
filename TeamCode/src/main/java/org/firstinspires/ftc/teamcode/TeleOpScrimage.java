@@ -10,8 +10,9 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 /** Simple robot-centric drive and three-motor control for scrimmages. */
-@TeleOp(name = "TeleOp Scrimage", group = "Biobuzz")
+@TeleOp(name = "Red Scrimage TeleOp", group = "Biobuzz")
 public class TeleOpScrimage extends OpMode {
+    protected Alliance alliance() { return Alliance.RED; }
     private static final String SHOOTER_CONTROL_BUILD = "FULL POWER v2 + PIVOT SHOT FIT - 2026-11-22";
     private RedGoalDistance goalDistance;
     private ServoTurret servoTurret;
@@ -36,6 +37,11 @@ public class TeleOpScrimage extends OpMode {
     private static final double DROPDOWN_UP = 0.0;
     private static final double DROPDOWN_DOWN = 0.83;
     private static final double DROPDOWN_TRAVEL_SECONDS = 0.8;
+    // Gamepad 2 D-pad up/down step for the moving-shot flight time (ServoTurret.FLIGHT_TIME_S).
+    private static final double FLIGHT_TIME_STEP_S = 0.05;
+    // Auto-fire: transfer feeds by itself whenever the shot is good. Gamepad 1 B toggles it.
+    private boolean autoFireArmed = true;
+    private AutoFire.Hold autoFireHold = AutoFire.Hold.OFF;
 
     private DcMotor frontLeftMotor;
     private DcMotor frontRightMotor;
@@ -84,6 +90,7 @@ public class TeleOpScrimage extends OpMode {
         shooterMotor2 = hardwareMap.get(DcMotorEx.class, "shooterMotor2");
         aimServo = hardwareMap.get(Servo.class, "aimServo");
         dropdownServo = hardwareMap.get(Servo.class, "dropdownServo");
+        liftDropdown();
 
         // Match the drive motor directions in pedro/Constants.java.
         frontLeftMotor.setDirection(DcMotorSimple.Direction.FORWARD);
@@ -112,12 +119,23 @@ public class TeleOpScrimage extends OpMode {
         telemetry.addLine("Hold A: run transfer immediately at full power, regardless of shooter speed");
         telemetry.addLine("Y toggles shooter; pivot approach sets RPM + aimServo; D-pad right/left trims +/- 60 RPM");
         telemetry.addLine("Dropdown: left bumper = 0, right bumper = 0.83");
-        goalDistance = new RedGoalDistance(hardwareMap);
-        servoTurret = new ServoTurret(hardwareMap);
-        telemetry.addLine("Turret centered at 0.5 / 0.5; START enables nearest-red-cell auto aim. Gamepad 2 Share pauses.");
-        telemetry.addLine("Goal tracking starts at (57, 7), heading 180 deg. Keep still during INIT.");
-        telemetry.addLine("Gamepad 1 Options: reset (9, 7); Share: reset (9, 137). Both set heading 180 deg.");
+        telemetry.addLine("AUTO-FIRE is ON: once the shooter is on (Y), every ball you pick up is shot,"
+                + " standing or driving. B turns auto-fire off/on (on also starts the shooter).");
+        telemetry.addLine("Gamepad 2 D-pad up/down: moving-shot flight time +/-0.05 s");
+        goalDistance = new RedGoalDistance(hardwareMap, alliance(), true);
+        servoTurret = new ServoTurret(hardwareMap, false);
+        telemetry.addLine("Turret holds its existing position until a driver position reset. No starting pose is assigned.");
+        telemetry.addLine("Reset with Gamepad 1 Options/Share or Gamepad 2 corner buttons. Share on Gamepad 2 pauses tracking.");
         telemetry.update();
+    }
+
+    @Override
+    public void start() { liftDropdown(); }
+
+    private void liftDropdown() {
+        dropdownTarget = dropdownCommand = DROPDOWN_UP;
+        dropdownLastNs = System.nanoTime();
+        dropdownServo.setPosition(DROPDOWN_UP);
     }
 
     @Override
@@ -136,8 +154,11 @@ public class TeleOpScrimage extends OpMode {
     public void loop() {
         goalDistance.update(gamepad1.startWasPressed(), gamepad1.backWasPressed());
         goalDistance.checkCornerResets(gamepad2);
-        updateShotSettings();
+        if (gamepad2.dpadUpWasPressed()) ServoTurret.adjustFlightTime(FLIGHT_TIME_STEP_S);
+        if (gamepad2.dpadDownWasPressed()) ServoTurret.adjustFlightTime(-FLIGHT_TIME_STEP_S);
+        // Turret first: its moving-shot lead feeds the shot distance (RPM + hood).
         servoTurret.update(goalDistance, gamepad2.backWasPressed());
+        updateShotSettings();
         double forward = -gamepad1.left_stick_y;
         double strafe = gamepad1.left_stick_x;
         double turn = gamepad1.right_stick_x;
@@ -169,6 +190,11 @@ public class TeleOpScrimage extends OpMode {
 
       //  telemetry.addData("Feed mode", shooting ? "shoot: -1.0 / -1.0"
              //   : intakeRunning ? "intake: -1.0 / -0.2" : "stopped");
+        telemetry.addData("AUTO-FIRE", !autoFireArmed ? "OFF (B turns on)"
+                : autoFireHold == AutoFire.Hold.NONE ? autoFireHold.text : "HOLD - " + autoFireHold.text);
+        telemetry.addData("Moving shot", "%.0f in/s, %.0f deg/s | flight %.2f s | lead %+.1f in",
+                servoTurret.speedInPerS(), servoTurret.turnDegPerS(), ServoTurret.flightTimeS(),
+                servoTurret.leadDistanceIn());
         telemetry.addData("Shooter", shooterRunning ? "ON" : "OFF");
         telemetry.addData("Shooter controller build", SHOOTER_CONTROL_BUILD);
         addShotTelemetry();
@@ -193,18 +219,18 @@ public class TeleOpScrimage extends OpMode {
 
     @Override
     public void stop() {
+        if (servoTurret != null) servoTurret.stop();
         stopMotors();
     }
 
     private void updateShooter(long now) {
         if (gamepad1.dpadRightWasPressed()) shotSettings.adjustRpmTrim(SHOOTER_TRIM_STEP_RPM);
         if (gamepad1.dpadLeftWasPressed()) shotSettings.adjustRpmTrim(-SHOOTER_TRIM_STEP_RPM);
-        if (gamepad1.yWasPressed()) {
-            shooterRunning = !shooterRunning;
-            shooterReadySinceNs = 0;
-            shooterNoFeedbackSinceNs = 0;
-            // A new deliberate Y press retries a latched feedback fault.
-            if (shooterRunning) shooterFault = null;
+        if (gamepad1.yWasPressed()) setShooterRunning(!shooterRunning);
+        if (gamepad1.bWasPressed()) {
+            autoFireArmed = !autoFireArmed;
+            // Auto-fire is useless with the flywheels off, so turning it on also spins them up.
+            if (autoFireArmed && !shooterRunning) setShooterRunning(true);
         }
         double newTarget = shooterRunning ? shotSettings.rpm() : 0.0;
         // Small distance changes must not continually reset the settling timer or boost state.
@@ -256,8 +282,19 @@ public class TeleOpScrimage extends OpMode {
         shooterReady = atSpeed && now - shooterReadySinceNs >= SHOOTER_SETTLE_NS;
     }
 
+    private void setShooterRunning(boolean run) {
+        shooterRunning = run;
+        shooterReadySinceNs = 0;
+        shooterNoFeedbackSinceNs = 0;
+        // A new deliberate press retries a latched feedback fault.
+        if (run) shooterFault = null;
+    }
+
     private void updateShotSettings() {
-        shotSettings.updateDistance(goalDistance.distanceToClosestRedCellIfReady());
+        // Moving shot: the ball keeps the robot's velocity, so set RPM + hood for the distance to
+        // the turret's lead point. The lead is 0 standing still, so standing shots are unchanged.
+        shotSettings.updateDistance(goalDistance.distanceToClosestRedCellIfReady()
+                + servoTurret.leadDistanceIn());
         double position = shotSettings.aimPosition();
         if (!Double.isFinite(lastAimPosition) || Math.abs(position - lastAimPosition) >= 0.0001) {
             aimServo.setPosition(position);
@@ -329,9 +366,14 @@ public class TeleOpScrimage extends OpMode {
 
 
     private void updateTransfer() {
+        boolean stopHeld = gamepad1.left_trigger > TRIGGER_THRESHOLD;
+        // Auto-fire: feed whenever position, turret aim and flywheels are all good for a shot.
+        autoFireHold = AutoFire.check(autoFireArmed, stopHeld, goalDistance.poseIfReady() != null,
+                shooterRunning, shooterReady, servoTurret.status(), servoTurret.isOnTarget(),
+                shotSettings.distanceIn(), servoTurret.speedInPerS(), servoTurret.turnDegPerS());
         // Manual shoot-anyway control: A feeds regardless of shooter speed or state.
-        // The left trigger still overrides A to stop feeding.
-        boolean feedRequested = gamepad1.a && gamepad1.left_trigger <= TRIGGER_THRESHOLD;
+        // The left trigger still overrides A (and auto-fire) to stop feeding.
+        boolean feedRequested = (gamepad1.a && !stopHeld) || autoFireHold == AutoFire.Hold.NONE;
         transferMotor.setPower(feedRequested ? 1.0 : 0.0);
     }
 
