@@ -15,9 +15,8 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  * feedforward + bang-bang controller, readiness check, and TeleOpShotRegression for RPM and
  * aimServo. Copied rather than shared so the working TeleOp is untouched; keep the two in sync.
  *
- * TeleOpShotRegression is only calibrated for the red AUDIENCE CELL. For the FAR CELL this uses
- * the same fit mirrored across the field center line (y -> 144 - y), since the two CELL ends of
- * the HIVE are mirror images. That mirror is an assumption until far shots are tested.
+ * RPM/hood use actual distance to the closest red net, independently of the lead-adjusted
+ * turret aim point. Applying the AUDIENCE calibration to the FAR net assumes symmetry.
  */
 public final class ScrimageShooter {
     // ---- Copied from TeleOpScrimage (keep in sync) ----
@@ -72,8 +71,8 @@ public final class ScrimageShooter {
     }
 
     /**
-     * Shot settings from the robot pose and the (lead-adjusted) aim point for this CELL, then one
-     * controller step. robot/goal null = hold the last settings, like TeleOp.
+     * Shot settings from closest-net distance at the robot pose, then one controller step.
+     * The goal/cell arguments describe turret targeting, not the regression's distance input.
      */
     public void update(Pose robot, Pose goal, Field.CellSide cell) {
         long now = System.nanoTime();
@@ -120,15 +119,7 @@ public final class ScrimageShooter {
     }
 
     private void updateShotSettings(Pose robot, Pose goal, Field.CellSide cell) {
-        if (robot == null || goal == null || cell == null) {
-            shotSettings.updatePose(Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, false);
-        } else if (cell == Field.CellSide.AUDIENCE) {
-            shotSettings.updatePose(robot.x(), robot.y(), robot.heading(), goal.x(), goal.y(), true);
-        } else {
-            // FAR CELL: mirror across y = 72 so it looks like the calibrated AUDIENCE shot.
-            shotSettings.updatePose(robot.x(), Field.SIZE - robot.y(), -robot.heading(),
-                    goal.x(), Field.SIZE - goal.y(), true);
-        }
+        shotSettings.updateDistance(RedGoalDistance.closestNetDistance(robot));
         setAim(shotSettings.aimPosition());
     }
 
@@ -159,13 +150,7 @@ public final class ScrimageShooter {
     /** Standing-shot check used by INIT validation: is this pose inside the calibrated fit? */
     public static String calibrationProblem(Pose robot, Field.CellSide cell) {
         TeleOpShotRegression fit = new TeleOpShotRegression();
-        Pose goal = Field.cellAimPoint(Alliance.RED, cell);
-        if (cell == Field.CellSide.AUDIENCE) {
-            fit.updatePose(robot.x(), robot.y(), robot.heading(), goal.x(), goal.y(), true);
-        } else {
-            fit.updatePose(robot.x(), Field.SIZE - robot.y(), -robot.heading(),
-                    goal.x(), Field.SIZE - goal.y(), true);
-        }
+        fit.updateDistance(RedGoalDistance.closestNetDistance(robot));
         if (!fit.hasLiveGeometry()) return fit.status();
         if (fit.isExtrapolated()) {
             return String.format(java.util.Locale.US, "%.0f in from the CELL; calibrated %.0f-%.0f in",

@@ -257,20 +257,7 @@ public class TeleOpScrimage extends OpMode {
     }
 
     private void updateShotSettings() {
-        Pose robot = goalDistance.poseIfReady();
-        Pose target = goalDistance.closestRedCellIfReady();
-        boolean valid = robot != null && target != null;
-        if (!valid) {
-            shotSettings.updatePose(Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, false);
-        } else if (target.y() < Field.CENTER) {
-            shotSettings.updatePose(robot.x(), robot.y(), robot.heading(), target.x(), target.y(), true);
-        } else {
-            // FAR CELL: the fit is calibrated on the AUDIENCE CELL only. Before, TeleOp just held
-            // the last audience RPM/hood here, so far shots were off. Mirror across y = 72 like
-            // RedAuto's ScrimageShooter (the HIVE's two CELL ends are mirror images).
-            shotSettings.updatePose(robot.x(), Field.SIZE - robot.y(), -robot.heading(),
-                    target.x(), Field.SIZE - target.y(), true);
-        }
+        shotSettings.updateDistance(goalDistance.distanceToClosestRedCellIfReady());
         double position = shotSettings.aimPosition();
         if (!Double.isFinite(lastAimPosition) || Math.abs(position - lastAimPosition) >= 0.0001) {
             aimServo.setPosition(position);
@@ -280,8 +267,7 @@ public class TeleOpScrimage extends OpMode {
 
     private void addShotTelemetry() {
         telemetry.addData("Shot settings", shotSettings.status());
-        telemetry.addData("Shot distance used (turret pivot)", "%.2f in", shotSettings.distanceIn());
-        telemetry.addData("Shot signed approach (turret pivot)", "%.2f deg", shotSettings.approachDeg());
+        telemetry.addData("Shot distance to closest net (turret pivot)", "%.2f in", shotSettings.distanceIn());
         telemetry.addData("Shot RPM base / trim / selected", "%.1f / %+.0f / %.1f",
                 shotSettings.baseRpm(), shotSettings.rpmTrim(), shotSettings.rpm());
         telemetry.addData("Aim servo command", "%.4f", lastAimPosition);

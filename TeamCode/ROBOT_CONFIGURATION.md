@@ -90,16 +90,17 @@ The heading snaps to the nearest 90 degrees and the robot center is placed 7 / 7
 - If the turret motor moves the wrong direction, reverse `turretMotor` in the Robot Controller configuration before tuning PID constants.
 - Current turret gear ratio passed by active states: `2.59375`.
 
-## TeleOp Scrimage temporary shot regression
+## Photo-paired shot regression
 
-- Used only by `TeleOpScrimage`, via `TeleOpShotRegression`. Motor Control stays manual; autonomous shot tables are unchanged.
-- Calibration: **35 inches = 3090 RPM, aimServo 0.07**; **48 inches = 3160 RPM, aimServo 0.16**.
-- `RPM = 3090 + (distanceIn - 35) * 70 / 13 + RPM_INTERCEPT_OFFSET`. The current source setting for `RPM_INTERCEPT_OFFSET` is **0 RPM**; selected speeds are **3090 RPM at 35 inches** and **3160 RPM at 48 inches**, before driver trim. Original measurements and slope are retained.
-- `aimServo = 0.07 + (distanceIn - 35) * 0.09 / 13`.
-- Distance is horizontal turret-pivot-to-nearest-red-cell range, shared with turret aiming. The line extrapolates outside 35–48 inches; telemetry labels these estimates. Outputs are bounded to 0–6000 RPM and servo positions 0–1.
+- Used by `TeleOpScrimage` and autonomous `ScrimageShooter`, via `TeleOpShotRegression`. Motor Control remains manual.
+- Five speed/location photo pairs, equations and validation are recorded in [SHOT_REGRESSION.md](SHOT_REGRESSION.md).
+- For actual `d = distanceIn`: `RPM = 3019.497147290056 + 0.4592580508257842 * (min(d, 80) - 34.67)^2 - 50`. Final speed including trim is capped at this adjusted 80-inch value (and 0–6000 RPM hardware limits).
+- `aimServo = clamp(1.239722790872492 - 0.008021995851557185 * d, 0.0, 1.0)`; these are direct servo commands.
+- Calibration R²: RPM **0.940203**, hood **0.957138**. Leave-one-out R²: RPM **0.768443**, hood **0.888599**; additional robot shots are needed for independent validation.
+- Distance is the shorter actual range from the shared turret pivot (1 inch behind robot center) to the two red nets. Both TeleOp and autonomous use this closest-net distance, independently of turret target selection and moving-shot lead. Outside the measured range, extrapolate both equations and label it in telemetry. The quadratic rises on either side of its 34.67-inch vertex.
 - Both shooter motors share the fitted RPM, corrected independently by their existing encoder-feedback controllers. Y still toggles the shooter, and A still feeds immediately. D-pad right/left adds/subtracts 60 RPM of trim on top of the fit.
 - Shooter recovery power can reach **100%** when below target; it is no longer capped at target RPM / 6000. Each motor exits boost at target speed and coasts when more than 100 RPM above target. The calibrated RPM targets and encoder-fault shutdown remain in effect.
-- INIT starts at the 48-inch wall preset until a valid Pinpoint distance arrives. On localization dropout, the last shot settings are held and labeled as held; the code does not present them as a live distance measurement.
+- INIT starts at the wall preset (3090 RPM after the -50 RPM adjustment, hood 0.82) until a valid Pinpoint distance arrives. On localization dropout, the last shot settings are held and labeled as held. Applying the same calibration to the FAR net remains an unvalidated symmetry assumption. Hood continues to use actual distance beyond 80 inches; R² values above describe the original fit before the -50 RPM tuning offset.
 
 ## Legacy shooter notes (other OpModes)
 

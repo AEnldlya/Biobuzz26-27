@@ -1,85 +1,149 @@
 package org.firstinspires.ftc.teamcode;
 
-/** Numerical fit, real pivot geometry, bounded pair selection, trim and dropout checks. */
+/** Photo fit quality, independent refit, geometry, limits, trim and dropout checks. */
 public final class TeleOpShotRegressionTest {
     private static int checks;
-    private static final double GX = 59.25, GY = 57.0;
+    // Speed/location photos: 1/2, 4/3, 5/6, 8/7, 9/10.
+    private static final double[] DISTANCE = {50.07, 51.0, 47.16, 34.67, 45.05};
+    private static final double[] RPM = {3140, 3140, 3090, 3030, 3050};
+    private static final double[] HOOD = {.82, .84, .87, .96, .88};
     public static void main(String[] args) {
-        double[][] samples = {
-                {41.4,18,.08,3074.2764729244727}, {52.15,15.31,.11,3112.4980552567736},
-                {64.77,18.87,.07,3111.4641134611984}, {75.31,12.81,.09,3152.840546044128},
-                {88.34,13.76,.11,3210.1170253007467}, {85.84,14.94,.02,3048.8037870126827}};
-        for (double[] row : samples) {
-            double lateral = row[0] + 1.5 - GX;
-            double q = lateral / Math.hypot(lateral, GY - row[1]);
-            near(TeleOpShotRegression.rpmForServo(row[2], q), row[3], "independent Python ridge prediction");
-            near(TeleOpShotRegression.servoForRpm(row[3], q), row[2], "inverse recovers original servo");
+        double[] quadraticInput = new double[DISTANCE.length];
+        for (int i = 0; i < DISTANCE.length; i++) quadraticInput[i] = Math.pow(DISTANCE[i] - 34.67, 2);
+        double[] rpmFit = refit(quadraticInput, RPM, -1);
+        double[] hoodFit = refit(DISTANCE, HOOD, -1);
+        double[] predictedRpm = new double[DISTANCE.length], predictedHood = new double[DISTANCE.length];
+        for (int i = 0; i < DISTANCE.length; i++) {
+            predictedRpm[i] = TeleOpShotRegression.rpmForDistance(DISTANCE[i]) - TeleOpShotRegression.RPM_OFFSET;
+            predictedHood[i] = TeleOpShotRegression.aimForDistance(DISTANCE[i]);
+            near(predictedRpm[i], rpmFit[0] + rpmFit[1] * quadraticInput[i], "independent RPM refit");
+            near(predictedHood[i], hoodFit[0] + hoodFit[1] * DISTANCE[i], "independent hood refit");
         }
-        TeleOpShotRegression fit = new TeleOpShotRegression();
-        near(fit.rpm(),3120,"initial nominal RPM");
-        near(fit.aimPosition(),.08,"initial hood preset");
-        check(!fit.hasLiveGeometry() && fit.status().contains("PRESET"),"initial preset marked");
-        fit.updatePose(57,7,Math.PI,GX,GY,true);
-        near(fit.distanceIn(),50.00562468362934,"same starting pivot distance as turret tracking");
-        near(fit.approachDeg(),-0.8593722436446809,"field approach sign at start");
-        check(fit.hasLiveGeometry() && !fit.isExtrapolated(),"start has live calibrated geometry");
+        near(rSquared(RPM, predictedRpm), TeleOpShotRegression.RPM_R_SQUARED, "RPM R squared");
+        near(rSquared(HOOD, predictedHood), TeleOpShotRegression.AIM_R_SQUARED, "hood R squared");
+        check(rSquared(RPM, predictedRpm) > .8 && rSquared(HOOD, predictedHood) > .8, "requested threshold");
+        predictedHood[3] = Math.min(1.0, predictedHood[3]);
+        check(rSquared(HOOD, predictedHood) > .8, "bounded hardware hood also exceeds threshold");
+        near(leaveOneOut(quadraticInput, RPM), .7684425996411495, "RPM leave-one-out");
+        near(leaveOneOut(DISTANCE, HOOD), .8885991129902504, "hood leave-one-out");
 
-        // Same physical pivot and target despite different chassis headings.
-        for (double heading : new double[]{0,Math.PI/2,Math.PI,-Math.PI/2}) {
-            fit.updatePose(GX+1.5*Math.cos(heading),12+1.5*Math.sin(heading),heading,GX,GY,true);
-            near(fit.distanceIn(),45,"pivot offset rotated with chassis");
-            near(fit.approachDeg(),0,"heading is not added to field approach angle");
-            near(fit.aimPosition(),.09632348245620545,"straight-on hood solution");
-            near(fit.rpm(),3120,"straight-on nominal RPM");
+        TeleOpShotRegression fit = new TeleOpShotRegression();
+        near(fit.rpm(), 3090, "initial RPM lowered 50");
+        near(fit.aimPosition(), .82, "initial hood");
+        check(!fit.hasLiveGeometry() && fit.status().contains("PRESET"), "preset labeled");
+        double gx = 59.25, gy = 57;
+        // The closest-net input must switch even if turret hysteresis retains AUDIENCE.
+        com.pedropathing.math.Pose nearMidline = new com.pedropathing.math.Pose(gx - 1, 73, Math.PI);
+        check(RedGoalDistance.closestRedCell(nearMidline, Field.CellSide.AUDIENCE)
+                == Field.CellSide.AUDIENCE, "turret target can retain audience near midline");
+        near(RedGoalDistance.closestNetDistance(nearMidline), 14, "regression uses closer far net despite hysteresis");
+        fit.updateDistance(RedGoalDistance.closestNetDistance(nearMidline));
+        near(fit.distanceIn(), 14, "closest-net distance reaches regression");
+        near(fit.rpm(), TeleOpShotRegression.rpmForDistance(14), "closest-net RPM");
+        com.pedropathing.math.Pose audiencePose = new com.pedropathing.math.Pose(gx - 1, 7, Math.PI);
+        com.pedropathing.math.Pose farPose = new com.pedropathing.math.Pose(gx - 1, 137, Math.PI);
+        near(RedGoalDistance.closestNetDistance(audiencePose), 50, "audience net is closest");
+        near(RedGoalDistance.closestNetDistance(farPose), 50, "far net is closest");
+        near(RedGoalDistance.closestNetDistance(new com.pedropathing.math.Pose(gx - 1, 72, Math.PI)),
+                15, "equal distance at midline");
+        double closestRpm = fit.rpm(), closestHood = fit.aimPosition();
+        fit.updateDistance(RedGoalDistance.closestNetDistance(null));
+        check(!fit.hasLiveGeometry(), "missing pose invalidates closest range");
+        near(fit.rpm(), closestRpm, "missing range holds RPM");
+        near(fit.aimPosition(), closestHood, "missing range holds hood");
+        for (double heading : new double[]{0, Math.PI / 2, Math.PI, -Math.PI / 2}) {
+            double px = ServoTurretAim.PIVOT_FORWARD_IN * Math.cos(heading);
+            double py = ServoTurretAim.PIVOT_FORWARD_IN * Math.sin(heading);
+            fit.updatePose(gx - px, gy - 45 - py, heading, gx, gy, true);
+            near(fit.distanceIn(), 45, "rotated shared pivot");
+            near(fit.rpm(), TeleOpShotRegression.rpmForDistance(45), "pose RPM");
+            near(fit.aimPosition(), TeleOpShotRegression.aimForDistance(45), "pose hood");
         }
-        fit.updatePose(75.31,12.81,Math.PI,GX,GY,true);
-        near(fit.aimPosition(),.06709132341489084,"pivot-corrected fourth-position hood");
-        near(fit.rpm(),3120,"fourth-position nominal RPM");
-        check(!fit.isLimited(),"in-range inverse needs no clipping");
-        fit.updatePose(41.4,18,Math.PI,GX,GY,true);
-        near(fit.aimPosition(),.11,"servo capped at measured upper limit");
-        near(fit.rpm(),3077.6765099241948,"RPM recomputed after clipping servo");
-        check(fit.isLimited(),"bounded pair reported");
-        double heldHood=fit.aimPosition(), heldRpm=fit.rpm();
+        double previousRpm = -1, previousHood = 2;
+        for (double d = 1; d <= 150; d += .1) {
+            fit.updatePose(gx - 1, gy - d, Math.PI, gx, gy, true);
+            if (d >= 34.8) check(fit.rpm() >= previousRpm - 1e-8, "monotone RPM above quadratic vertex");
+            check(fit.aimPosition() <= previousHood + 1e-8, "monotone hood");
+            check(fit.aimPosition() >= 0 && fit.aimPosition() <= 1, "hardware hood limits");
+            near(fit.baseRpm(), Math.min(6000, TeleOpShotRegression.rpmForDistance(d)), "actual distance RPM");
+            previousRpm = fit.rpm(); previousHood = fit.aimPosition();
+        }
+        check(fit.isExtrapolated() && fit.isLimited() && fit.status().contains("80-inch"), "speed cap labeled");
+        near(fit.baseRpm(), TeleOpShotRegression.rpmForDistance(80), "80-inch speed cap");
+        for (double d : new double[]{80, 80.01, 100, 150}) {
+            fit.updateDistance(d);
+            near(fit.rpm(), TeleOpShotRegression.rpmForDistance(80), "far shots capped at 80-inch speed");
+        }
+        double cap = fit.rpm();
+        fit.adjustRpmTrim(500);
+        near(fit.rpm(), cap, "positive trim cannot bypass speed cap");
+        fit.adjustRpmTrim(-500);
+        for (double d : new double[]{20, 60}) {
+            fit.updatePose(gx - 1, gy - d, Math.PI, gx, gy, true);
+            near(fit.baseRpm(), 3019.497147290056 + .4592580508257842 * Math.pow(d - 34.67, 2) - 50, "quadratic lowered 50 beyond samples");
+            near(fit.aimPosition(), Math.min(1, 1.239722790872492 - .008021995851557185 * d), "hood continues beyond samples");
+            check(fit.isExtrapolated(), "outside measurement range reported");
+        }
+        check(!fit.isLimited(), "extrapolation alone is not output limiting");
+        fit.updatePose(gx - 1, gy - 45, Math.PI, gx, gy, true);
+        double heldRpm = fit.rpm(), heldHood = fit.aimPosition();
         fit.adjustRpmTrim(60);
-        near(fit.rpm(),heldRpm+60,"direct driver RPM trim");
-        near(fit.aimPosition(),heldHood,"RPM trim leaves hood alone");
-        fit.updatePose(75.31,12.81,Math.PI,GX,GY,true);
-        near(fit.rpm(),3180,"trim persists after geometry update");
-        heldHood=fit.aimPosition();heldRpm=fit.rpm();
-        double[][] bad = {
-                {Double.NaN,12,Math.PI,GX,GY}, {57,Double.POSITIVE_INFINITY,Math.PI,GX,GY},
-                {57,12,Double.NaN,GX,GY}, {57,12,Math.PI,Double.NaN,GY},
-                {57,12,Math.PI,GX,Double.NEGATIVE_INFINITY},
-                {GX-1.5,GY,Math.PI,GX,GY}, {GX-1.5,90,Math.PI,GX,GY},
-                {20,12,Math.PI,GX,GY}, {120,12,Math.PI,GX,GY},
-                {Double.MAX_VALUE,12,Math.PI,-Double.MAX_VALUE,GY}};
-        for (double[] pose : bad) {
-            fit.updatePose(pose[0],pose[1],pose[2],pose[3],pose[4],true);
-            check(!fit.hasLiveGeometry() && fit.status().contains("HOLDING"),"unusable geometry marked held");
-            near(fit.rpm(),heldRpm,"unusable geometry holds RPM");
-            near(fit.aimPosition(),heldHood,"unusable geometry holds hood");
+        near(fit.rpm(), heldRpm + 60, "driver trim");
+        near(fit.aimPosition(), heldHood, "trim keeps hood");
+        double[][] bad = {{Double.NaN, 12, 0, gx, gy}, {57, Double.POSITIVE_INFINITY, 0, gx, gy},
+                {57, 12, Double.NaN, gx, gy}, {57, 12, 0, Double.NaN, gy},
+                {gx - 1, gy, Math.PI, gx, gy}, {gx - 1, gy + 20, Math.PI, gx, gy},
+                {Double.MAX_VALUE, 12, 0, -Double.MAX_VALUE, gy}};
+        for (double[] p : bad) {
+            fit.updatePose(p[0], p[1], p[2], p[3], p[4], true);
+            check(!fit.hasLiveGeometry() && fit.status().contains("HOLDING"), "dropout labeled held");
+            near(fit.rpm(), heldRpm + 60, "dropout holds RPM");
+            near(fit.aimPosition(), heldHood, "dropout holds hood");
         }
-        fit.updatePose(57,130,Math.PI,GX,87,false);
-        check(!fit.hasLiveGeometry() && fit.status().contains("no shot calibration"),"far cell not assumed calibrated");
-        near(fit.rpm(),heldRpm,"far cell holds settings");
-        fit.updatePose(GX-1.5,-43,Math.PI,GX,GY,true);
-        check(fit.hasLiveGeometry() && fit.isExtrapolated(),"unmeasured distance explicitly labeled");
-        fit.updatePose(GX-1.5,12,Math.PI,GX,GY,true);
-        check(fit.hasLiveGeometry() && !fit.isExtrapolated(),"fresh geometry recovers");
-        fit.adjustRpmTrim(Double.NaN);near(fit.rpm(),3180,"invalid trim ignored");
-        fit.adjustRpmTrim(Double.MAX_VALUE);near(fit.rpm(),6000,"RPM upper limit");
-        fit.adjustRpmTrim(-Double.MAX_VALUE);near(fit.rpm(),0,"RPM cannot reverse");
-        check(Double.isNaN(TeleOpShotRegression.servoForRpm(3120,-1)),"invalid inverse slope rejected");
-        check(Double.isNaN(TeleOpShotRegression.rpmForServo(.08,2)),"invalid sine rejected");
-        check(Double.isNaN(TeleOpShotRegression.rpmForServo(Double.NaN,0)),"invalid servo rejected");
-        System.out.println("TeleOpShotRegression: "+checks+" checks passed");
+        fit.updatePose(57, 130, Math.PI, gx, 87, false);
+        check(!fit.hasLiveGeometry(), "uncalibrated cell rejected");
+        fit.updatePose(gx - 1, gy - 45, Math.PI, gx, gy, true);
+        check(fit.hasLiveGeometry() && !fit.isExtrapolated(), "geometry recovers");
+        near(fit.rpm(), heldRpm + 60, "trim persists");
+        fit.adjustRpmTrim(Double.NaN); near(fit.rpm(), heldRpm + 60, "invalid trim ignored");
+        fit.adjustRpmTrim(Double.MAX_VALUE); near(fit.rpm(), TeleOpShotRegression.rpmForDistance(80), "RPM cap");
+        fit.adjustRpmTrim(-Double.MAX_VALUE); near(fit.rpm(), 0, "nonnegative RPM");
+        check(Double.isNaN(TeleOpShotRegression.rpmForDistance(Double.NaN)), "invalid range rejected");
+        check(Double.isNaN(TeleOpShotRegression.aimForDistance(-1)), "negative range rejected");
+        System.out.println("TeleOpShotRegression: " + checks + " checks passed; R^2 RPM "
+                + TeleOpShotRegression.RPM_R_SQUARED + "; hood " + TeleOpShotRegression.AIM_R_SQUARED);
     }
-    private static void near(double actual,double expected,String message) {
-        check(Double.isFinite(actual) && Math.abs(actual-expected)<1e-8,message+" (actual "+actual+", expected "+expected+")");
+    private static double[] refit(double[] x, double[] y, int skip) {
+        double mx = 0, my = 0; int n = 0;
+        for (int i = 0; i < x.length; i++) if (i != skip) { mx += x[i]; my += y[i]; n++; }
+        mx /= n; my /= n;
+        double numerator = 0, denominator = 0;
+        for (int i = 0; i < x.length; i++) if (i != skip) {
+            numerator += (x[i] - mx) * (y[i] - my); denominator += (x[i] - mx) * (x[i] - mx);
+        }
+        double slope = numerator / denominator;
+        return new double[]{my - slope * mx, slope};
     }
-    private static void check(boolean result,String message) {
+    private static double leaveOneOut(double[] x, double[] y) {
+        double[] predictions = new double[y.length];
+        for (int i = 0; i < y.length; i++) {
+            double[] c = refit(x, y, i); predictions[i] = c[0] + c[1] * x[i];
+        }
+        return rSquared(y, predictions);
+    }
+    private static double rSquared(double[] actual, double[] predicted) {
+        double mean = 0; for (double v : actual) mean += v; mean /= actual.length;
+        double residual = 0, total = 0;
+        for (int i = 0; i < actual.length; i++) {
+            residual += Math.pow(actual[i] - predicted[i], 2); total += Math.pow(actual[i] - mean, 2);
+        }
+        return 1 - residual / total;
+    }
+    private static void near(double actual, double expected, String message) {
+        check(Double.isFinite(actual) && Math.abs(actual - expected) < 1e-8, message + ": " + actual);
+    }
+    private static void check(boolean pass, String message) {
         checks++;
-        if (!result) throw new AssertionError(message);
+        if (!pass) throw new AssertionError(message);
     }
 }

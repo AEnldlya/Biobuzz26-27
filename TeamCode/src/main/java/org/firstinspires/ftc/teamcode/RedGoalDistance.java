@@ -123,7 +123,15 @@ public final class RedGoalDistance {
     public double distanceToClosestRedCellIfReady() {
         Pose robot = poseIfReady();
         if (robot == null) return Double.NaN;
-        return distanceFromTurret(robot, Field.cellAimPoint(Alliance.RED, selectedCell(robot)));
+        return closestNetDistance(robot);
+    }
+
+    /** Shorter actual net range, without target-switch hysteresis or moving-shot lead. */
+    static double closestNetDistance(Pose robot) {
+        if (robot == null || !Double.isFinite(robot.x()) || !Double.isFinite(robot.y())
+                || !Double.isFinite(robot.heading())) return Double.NaN;
+        return Math.min(distanceFromTurret(robot, Field.cellAimPoint(Alliance.RED, Field.CellSide.AUDIENCE)),
+                distanceFromTurret(robot, Field.cellAimPoint(Alliance.RED, Field.CellSide.FAR)));
     }
 
     static Field.CellSide closestRedCell(Pose robot) {
@@ -172,10 +180,11 @@ public final class RedGoalDistance {
         Pose far = Field.cellAimPoint(Alliance.RED, Field.CellSide.FAR);
         double audienceDistance = distanceFromTurret(robot, audience);
         double farDistance = distanceFromTurret(robot, far);
-        boolean audienceClosest = selectedCell(robot) == Field.CellSide.AUDIENCE;
+        boolean audienceClosest = audienceDistance <= farDistance;
         telemetry.addData("Robot field position", "X %.2f, Y %.2f in; heading %.1f deg",
                 robot.x(), robot.y(), Math.toDegrees(robot.heading()));
         telemetry.addData("Closest red cell", audienceClosest ? "AUDIENCE" : "FAR");
+        telemetry.addData("Selected turret cell", selectedCell(robot));
         telemetry.addData("Closest red cell distance", "%.2f in from turret pivot",
                 audienceClosest ? audienceDistance : farDistance);
         telemetry.addData("Red audience / far distance", "%.2f / %.2f in", audienceDistance, farDistance);
