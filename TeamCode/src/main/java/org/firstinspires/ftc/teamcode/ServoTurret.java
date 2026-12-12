@@ -89,6 +89,11 @@ public final class ServoTurret {
 
     // ---- Shooting while moving (TeleOp, via update(RedGoalDistance, ...)) ----
     /**
+     * OFF for now (2026-12-12, by request): TeleOp aims straight at the goal and RPM/hood use the
+     * actual distance, exactly as before. Set true to lead the goal while driving.
+     */
+    public static boolean SHOOT_WHILE_MOVING = false;
+    /**
      * Seconds from the ball leaving the shooter until it drops into the CELL. The ball keeps the
      * robot's velocity, so the turret aims velocity x this time ahead of the goal and the shot
      * RPM/hood use that aimed distance. ~1.0 s was measured at 48 in on 2026-11-17 (before the
@@ -127,7 +132,10 @@ public final class ServoTurret {
                 ? Math.max(MIN_FLIGHT_TIME_S, Math.min(MAX_FLIGHT_TIME_S, FLIGHT_TIME_S)) : 1.0;
     }
 
-    /** Call only during active loops, after the shared field tracker updates. Leads moving shots. */
+    /**
+     * Call only during active loops, after the shared field tracker updates. Leads moving shots
+     * only when SHOOT_WHILE_MOVING is on; otherwise the standing aim (lead distance stays 0).
+     */
     public void update(RedGoalDistance tracking, boolean togglePressed) {
         if (lastResetCount != tracking.resetCount()) {
             aim.resetTracking();
@@ -135,8 +143,13 @@ public final class ServoTurret {
             velocityValid = false;
             lastResetCount = tracking.resetCount();
         }
-        update(tracking.poseIfReady(), tracking.velocityIfReady(), tracking.closestRedCellIfReady(),
-                togglePressed);
+        if (SHOOT_WHILE_MOVING) {
+            update(tracking.poseIfReady(), tracking.velocityIfReady(),
+                    tracking.closestRedCellIfReady(), togglePressed);
+        } else {
+            velocityValid = false;
+            update(tracking.poseIfReady(), tracking.closestRedCellIfReady(), togglePressed);
+        }
     }
 
     /**

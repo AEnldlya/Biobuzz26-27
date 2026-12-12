@@ -116,8 +116,10 @@ public class TeleOpScrimage extends OpMode {
         telemetry.addLine("Hold A: run transfer immediately at full power, regardless of shooter speed");
         telemetry.addLine("Y toggles shooter; pivot approach sets RPM + aimServo; D-pad right/left trims +/- 60 RPM");
         telemetry.addLine("Dropdown: left bumper = 0, right bumper = 0.83");
-        telemetry.addLine("Shooting while driving: turret, RPM and hood lead the goal; press A to shoot.");
-        telemetry.addLine("Gamepad 2 D-pad up/down: moving-shot flight time +/-0.05 s");
+        if (ServoTurret.SHOOT_WHILE_MOVING) {
+            telemetry.addLine("Shooting while driving: turret, RPM and hood lead the goal; press A to shoot.");
+            telemetry.addLine("Gamepad 2 D-pad up/down: moving-shot flight time +/-0.05 s");
+        }
         goalDistance = new RedGoalDistance(hardwareMap, alliance(), true);
         servoTurret = new ServoTurret(hardwareMap, false);
         telemetry.addLine("Turret holds its existing position until a driver position reset. No starting pose is assigned.");
@@ -150,9 +152,12 @@ public class TeleOpScrimage extends OpMode {
     public void loop() {
         goalDistance.update(gamepad1.startWasPressed(), gamepad1.backWasPressed());
         goalDistance.checkCornerResets(gamepad2);
-        if (gamepad2.dpadUpWasPressed()) ServoTurret.adjustFlightTime(FLIGHT_TIME_STEP_S);
-        if (gamepad2.dpadDownWasPressed()) ServoTurret.adjustFlightTime(-FLIGHT_TIME_STEP_S);
-        // Turret first: its moving-shot lead feeds the shot distance (RPM + hood).
+        if (ServoTurret.SHOOT_WHILE_MOVING) {
+            if (gamepad2.dpadUpWasPressed()) ServoTurret.adjustFlightTime(FLIGHT_TIME_STEP_S);
+            if (gamepad2.dpadDownWasPressed()) ServoTurret.adjustFlightTime(-FLIGHT_TIME_STEP_S);
+        }
+        // Turret first: its moving-shot lead (0 when SHOOT_WHILE_MOVING is off) feeds the shot
+        // distance (RPM + hood).
         servoTurret.update(goalDistance, gamepad2.backWasPressed());
         updateShotSettings();
         double forward = -gamepad1.left_stick_y;
@@ -186,9 +191,13 @@ public class TeleOpScrimage extends OpMode {
 
       //  telemetry.addData("Feed mode", shooting ? "shoot: -1.0 / -1.0"
              //   : intakeRunning ? "intake: -1.0 / -0.2" : "stopped");
-        telemetry.addData("Moving shot", "%.0f in/s, %.0f deg/s | flight %.2f s | lead %+.1f in",
-                servoTurret.speedInPerS(), servoTurret.turnDegPerS(), ServoTurret.flightTimeS(),
-                servoTurret.leadDistanceIn());
+        if (ServoTurret.SHOOT_WHILE_MOVING) {
+            telemetry.addData("Moving shot", "%.0f in/s, %.0f deg/s | flight %.2f s | lead %+.1f in",
+                    servoTurret.speedInPerS(), servoTurret.turnDegPerS(), ServoTurret.flightTimeS(),
+                    servoTurret.leadDistanceIn());
+        } else {
+            telemetry.addData("Moving shot", "OFF: aims straight at the goal");
+        }
         telemetry.addData("Shooter", shooterRunning ? "ON" : "OFF");
         telemetry.addData("Shooter controller build", SHOOTER_CONTROL_BUILD);
         addShotTelemetry();
