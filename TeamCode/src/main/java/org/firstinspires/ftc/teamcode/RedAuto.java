@@ -62,11 +62,11 @@ public class RedAuto extends OpMode {
     private static final double UNSET = Double.NaN;
     static final Pose START    = point(0, 0, 0);                 // always (0, 0, 0)
 
-    static final Pose PICKUP1  = point(47, -1.6, 2); // straight forward, ground balls
+    static final Pose PICKUP1  = point(47, 0, 2); // straight forward, ground balls
     static final Pose STRAFE1  = point(-4, -11.4, -90); // strafed right from the start
     static final Pose CROSS1   = point(-5.5, -110, -90); // turn 90, straight across the field
-    static final Pose NAV1     = point(14, -100, 0); // turn 90, straight
-    static final Pose FLOWER1  = point(14, -117, -90); // turn 90, straight INTO flower 1
+    static final Pose NAV1     = point(10, -100, 0); // turn 90, straight
+    static final Pose FLOWER1  = point(10, -114, -90); // turn 90, straight INTO flower 1
     static final Pose BACK1    = point(20, -100, 90); // backed straight out of flower 1
     static final Pose NAV2     = point(20, -105, 0); // turn 90 LEFT, straight
     static final Pose NAV3     = point(20, -80, -90); // turn 90 LEFT, straight
