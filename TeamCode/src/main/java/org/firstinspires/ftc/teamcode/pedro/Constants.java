@@ -109,9 +109,9 @@ public class Constants {
         c.globalDistanceUnit.set(DistanceUnit.INCH);
         c.resetMode.set(PinpointLocalizer.ResetMode.RECALIBRATE_IMU);
         c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
-        // FORWARD since the strafe pod/wire swap (2026-12-06): with REVERSED, pushing the robot
-        // LEFT 24 in read y = -7.6 (wrong sign). Left must read +y.
-        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+        // Shared Y/strafe encoder direction for drivetrain, turret localization and PedroPathing.
+        // Keep REVERSED (confirmed 2026-12-07); do not add another Y sign flip downstream.
+        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
     });
 
     public static ForesightConfig foresightConfig = new ForesightConfig(c -> {
