@@ -1,9 +1,8 @@
 package org.firstinspires.ftc.teamcode;
 
-import static org.firstinspires.ftc.teamcode.AutoFire.Hold;
 import static org.firstinspires.ftc.teamcode.ServoTurretAim.Status;
 
-/** Shooting while moving: turret lead geometry and the TeleOp auto-fire decision. */
+/** Shooting while moving: turret lead geometry. */
 public final class MovingShotTest {
     private static int checks;
     // Robot X that puts the turret pivot on the origin at heading 0.
@@ -13,7 +12,6 @@ public final class MovingShotTest {
         leadGeometry();
         ballLandsOnGoal();
         latencyLeadsTurns();
-        autoFireRules();
         System.out.println("MovingShot: " + checks + " checks passed");
     }
 
@@ -99,53 +97,6 @@ public final class MovingShotTest {
         check(lead > 8 && lead < 10, "0.1 s latency at 90 deg/s leads about 9 deg CW: " + lead);
         aim.updateMoving(true, X0, 0, 0, 0, 0, -omega, 48, 0, 0.1, 1, d -> 1.0, .02);
         check(aim.bearingDeg() < -5, "clockwise spin leads counterclockwise: " + aim.bearingDeg());
-    }
-
-    private static void autoFireRules() {
-        double speedLimit = AutoFire.MAX_SPEED_IN_PER_S;
-        double turnLimit = AutoFire.MAX_TURN_DEG_PER_S;
-        double far = AutoFire.MAX_DISTANCE_IN;
-        check(fire(true, false, true, true, true, Status.TRACKING, true, 48, 0, 0) == Hold.NONE,
-                "standing, aimed and at speed: fire");
-        check(fire(true, false, true, true, true, Status.TRACKING, true, 60, speedLimit - 1, turnLimit - 1)
-                == Hold.NONE, "driving and turning inside the limits: fire");
-        check(fire(true, false, true, true, true, Status.TRACKING, true, 48, 0, -(turnLimit - 1))
-                == Hold.NONE, "clockwise turn inside the limit: fire");
-
-        check(fire(false, false, true, true, true, Status.TRACKING, true, 48, 0, 0) == Hold.OFF, "disarmed");
-        check(fire(true, true, true, true, true, Status.TRACKING, true, 48, 0, 0) == Hold.STOP_HELD,
-                "left trigger always stops feeding");
-        check(fire(true, false, false, true, true, Status.TRACKING, true, 48, 0, 0) == Hold.NO_POSITION,
-                "no position");
-        check(fire(true, false, true, true, true, Status.TRACKING, true, Double.NaN, 0, 0) == Hold.NO_POSITION,
-                "no shot distance");
-        check(fire(true, false, true, true, true, Status.TRACKING, true, 48, Double.NaN, 0) == Hold.NO_POSITION,
-                "no velocity");
-        check(fire(true, false, true, false, false, Status.TRACKING, true, 48, 0, 0) == Hold.SHOOTER_OFF,
-                "shooter off");
-        check(fire(true, false, true, true, true, Status.PAUSED, false, 48, 0, 0) == Hold.TURRET_PAUSED,
-                "turret paused");
-        check(fire(true, false, true, true, true, Status.TRACKING, true, far + 1, 0, 0) == Hold.TOO_FAR,
-                "beyond the RPM cap");
-        check(fire(true, false, true, true, true, Status.TRACKING, true, 48, speedLimit + 1, 0) == Hold.TOO_FAST,
-                "driving too fast");
-        check(fire(true, false, true, true, true, Status.TRACKING, true, 48, 0, -(turnLimit + 1))
-                == Hold.TURNING_TOO_FAST, "turning too fast either way");
-        check(fire(true, false, true, true, true, Status.TRAVEL_LIMIT, false, 48, 0, 0) == Hold.TURRET_LIMIT,
-                "goal outside turret travel");
-        check(fire(true, false, true, true, true, Status.TRACKING, false, 48, 0, 0) == Hold.TURRET_AIMING,
-                "turret not settled");
-        check(fire(true, false, true, true, true, Status.INVALID_POSE, true, 48, 0, 0) == Hold.TURRET_AIMING,
-                "turret without a solution");
-        check(fire(true, false, true, true, false, Status.TRACKING, true, 48, 0, 0) == Hold.SHOOTER_RECOVERING,
-                "flywheels recovering between balls");
-    }
-
-    private static Hold fire(boolean armed, boolean stop, boolean position, boolean shooterOn,
-                             boolean ready, Status turret, boolean onTarget, double distance,
-                             double speed, double turn) {
-        return AutoFire.check(armed, stop, position, shooterOn, ready, turret, onTarget, distance,
-                speed, turn);
     }
 
     /** Pivot at the origin facing +x, goal 48 in ahead. */

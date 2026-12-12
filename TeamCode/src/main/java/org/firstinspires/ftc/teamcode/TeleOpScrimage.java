@@ -39,9 +39,6 @@ public class TeleOpScrimage extends OpMode {
     private static final double DROPDOWN_TRAVEL_SECONDS = 0.8;
     // Gamepad 2 D-pad up/down step for the moving-shot flight time (ServoTurret.FLIGHT_TIME_S).
     private static final double FLIGHT_TIME_STEP_S = 0.05;
-    // Auto-fire: transfer feeds by itself whenever the shot is good. Gamepad 1 B toggles it.
-    private boolean autoFireArmed = true;
-    private AutoFire.Hold autoFireHold = AutoFire.Hold.OFF;
 
     private DcMotor frontLeftMotor;
     private DcMotor frontRightMotor;
@@ -119,8 +116,7 @@ public class TeleOpScrimage extends OpMode {
         telemetry.addLine("Hold A: run transfer immediately at full power, regardless of shooter speed");
         telemetry.addLine("Y toggles shooter; pivot approach sets RPM + aimServo; D-pad right/left trims +/- 60 RPM");
         telemetry.addLine("Dropdown: left bumper = 0, right bumper = 0.83");
-        telemetry.addLine("AUTO-FIRE is ON: once the shooter is on (Y), every ball you pick up is shot,"
-                + " standing or driving. B turns auto-fire off/on (on also starts the shooter).");
+        telemetry.addLine("Shooting while driving: turret, RPM and hood lead the goal; press A to shoot.");
         telemetry.addLine("Gamepad 2 D-pad up/down: moving-shot flight time +/-0.05 s");
         goalDistance = new RedGoalDistance(hardwareMap, alliance(), true);
         servoTurret = new ServoTurret(hardwareMap, false);
@@ -190,8 +186,6 @@ public class TeleOpScrimage extends OpMode {
 
       //  telemetry.addData("Feed mode", shooting ? "shoot: -1.0 / -1.0"
              //   : intakeRunning ? "intake: -1.0 / -0.2" : "stopped");
-        telemetry.addData("AUTO-FIRE", !autoFireArmed ? "OFF (B turns on)"
-                : autoFireHold == AutoFire.Hold.NONE ? autoFireHold.text : "HOLD - " + autoFireHold.text);
         telemetry.addData("Moving shot", "%.0f in/s, %.0f deg/s | flight %.2f s | lead %+.1f in",
                 servoTurret.speedInPerS(), servoTurret.turnDegPerS(), ServoTurret.flightTimeS(),
                 servoTurret.leadDistanceIn());
@@ -226,11 +220,12 @@ public class TeleOpScrimage extends OpMode {
     private void updateShooter(long now) {
         if (gamepad1.dpadRightWasPressed()) shotSettings.adjustRpmTrim(SHOOTER_TRIM_STEP_RPM);
         if (gamepad1.dpadLeftWasPressed()) shotSettings.adjustRpmTrim(-SHOOTER_TRIM_STEP_RPM);
-        if (gamepad1.yWasPressed()) setShooterRunning(!shooterRunning);
-        if (gamepad1.bWasPressed()) {
-            autoFireArmed = !autoFireArmed;
-            // Auto-fire is useless with the flywheels off, so turning it on also spins them up.
-            if (autoFireArmed && !shooterRunning) setShooterRunning(true);
+        if (gamepad1.yWasPressed()) {
+            shooterRunning = !shooterRunning;
+            shooterReadySinceNs = 0;
+            shooterNoFeedbackSinceNs = 0;
+            // A new deliberate Y press retries a latched feedback fault.
+            if (shooterRunning) shooterFault = null;
         }
         double newTarget = shooterRunning ? shotSettings.rpm() : 0.0;
         // Small distance changes must not continually reset the settling timer or boost state.
@@ -280,14 +275,6 @@ public class TeleOpScrimage extends OpMode {
         if (!atSpeed) shooterReadySinceNs = 0;
         else if (shooterReadySinceNs == 0) shooterReadySinceNs = now;
         shooterReady = atSpeed && now - shooterReadySinceNs >= SHOOTER_SETTLE_NS;
-    }
-
-    private void setShooterRunning(boolean run) {
-        shooterRunning = run;
-        shooterReadySinceNs = 0;
-        shooterNoFeedbackSinceNs = 0;
-        // A new deliberate press retries a latched feedback fault.
-        if (run) shooterFault = null;
     }
 
     private void updateShotSettings() {
@@ -366,14 +353,9 @@ public class TeleOpScrimage extends OpMode {
 
 
     private void updateTransfer() {
-        boolean stopHeld = gamepad1.left_trigger > TRIGGER_THRESHOLD;
-        // Auto-fire: feed whenever position, turret aim and flywheels are all good for a shot.
-        autoFireHold = AutoFire.check(autoFireArmed, stopHeld, goalDistance.poseIfReady() != null,
-                shooterRunning, shooterReady, servoTurret.status(), servoTurret.isOnTarget(),
-                shotSettings.distanceIn(), servoTurret.speedInPerS(), servoTurret.turnDegPerS());
         // Manual shoot-anyway control: A feeds regardless of shooter speed or state.
-        // The left trigger still overrides A (and auto-fire) to stop feeding.
-        boolean feedRequested = (gamepad1.a && !stopHeld) || autoFireHold == AutoFire.Hold.NONE;
+        // The left trigger still overrides A to stop feeding.
+        boolean feedRequested = gamepad1.a && gamepad1.left_trigger <= TRIGGER_THRESHOLD;
         transferMotor.setPower(feedRequested ? 1.0 : 0.0);
     }
 

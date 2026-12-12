@@ -108,13 +108,12 @@ The heading snaps to the nearest 90 degrees and the robot center is placed 7 / 7
 - Shooter recovery power can reach **100%** when below target; it is no longer capped at target RPM / 6000. Each motor exits boost at target speed and coasts when more than 100 RPM above target. The calibrated RPM targets and encoder-fault shutdown remain in effect.
 - INIT starts at the wall preset (3090 RPM after the -50 RPM adjustment, hood 0.82) until a valid Pinpoint distance arrives. On localization dropout, the last shot settings are held and labeled as held. Applying the same calibration to the FAR net remains an unvalidated symmetry assumption. Hood continues to use actual distance beyond 80 inches; R² values above describe the original fit before the -50 RPM tuning offset.
 
-## Shooting while moving + auto-fire (Red/Blue Scrimage TeleOp)
+## Shooting while moving (Red/Blue Scrimage TeleOp)
 
 - **Moving aim:** the servo turret leads the goal by robot field velocity x `ServoTurret.FLIGHT_TIME_S` (ball keeps the robot's velocity), aiming from where the robot will be `AIM_LATENCY_S` (0.08 s, unmeasured servo-lag estimate) ahead. Shot RPM/hood use the lead point's distance. Pinpoint velocity is smoothed (`VELOCITY_FILTER_S` 0.05 s); below 1.5 in/s and 4 deg/s the robot counts as still (no lead). Biobuzz Motor Control's servo turret leads the same way. Autos still aim standing (`update(robot, goal, ...)`).
-- **Auto-fire (ON at start):** with the shooter on, the transfer runs by itself whenever position is valid, the turret is settled on the (lead) aim, the flywheels are at speed, the shot is within 80 in, and the robot is under 40 in/s and 120 deg/s (`AutoFire`). It stops the moment any of those fails, so the next ball waits (e.g. for flywheel recovery). There is no ball sensor. Telemetry `AUTO-FIRE` names what it is waiting for.
-- **Controls:** Gamepad 1 **B** toggles auto-fire (turning it on also starts the shooter). **A** still feeds manually regardless; **left trigger** blocks all feeding. Gamepad 2 **D-pad up/down** changes the flight time by 0.05 s (kept until the Robot Controller app restarts, shown as `Moving shot ... flight`).
-- **Tuning flight time (~1.0 s measured at 48 in on 2026-11-17, before the current shot fit):** drive steadily sideways past the goal while it fires. Misses AHEAD in the driving direction -> increase; misses BEHIND -> decrease. Then copy the value into `ServoTurret.FLIGHT_TIME_S`. If shots trail only while spinning, raise `AIM_LATENCY_S`.
-- If auto-fire sits on "flywheels getting to speed" while the RPM looks fine, the shooter readiness tolerances (100 RPM, motors within 100 RPM of each other) are too tight for this robot.
+- **Shooting is manual:** hold **A** to feed, standing or driving (it feeds immediately, regardless of shooter speed); **left trigger** blocks feeding. Nothing feeds on its own.
+- **Controls:** Gamepad 2 **D-pad up/down** changes the flight time by 0.05 s (kept until the Robot Controller app restarts, shown as `Moving shot ... flight`).
+- **Tuning flight time (~1.0 s measured at 48 in on 2026-11-17, before the current shot fit):** drive steadily sideways past the goal and shoot. Misses AHEAD in the driving direction -> increase; misses BEHIND -> decrease. Then copy the value into `ServoTurret.FLIGHT_TIME_S`. If shots trail only while spinning, raise `AIM_LATENCY_S`.
 
 ## Legacy shooter notes (other OpModes)
 
