@@ -235,6 +235,7 @@ public class RedAuto extends OpMode {
         shooter = new ScrimageShooter(hardwareMap);
         turret = new ServoTurret(hardwareMap); // centers at 0.5 like TeleOp
         feedOff();
+        liftDropdown(); // flower dropdown starts UP, like TeleOp Scrimage
 
         telemetry.addLine("RED AUTO ready. Robot on TeleOp's start spot (57, 7) facing the red wall.");
         telemetry.update();
@@ -251,6 +252,7 @@ public class RedAuto extends OpMode {
     public void start() {
         if (problem != null) return;
         autoTimer.reset();
+        liftDropdown(); // make sure the flower dropdown is UP as the auto begins
         shooter.setEnabled(true);
         enterStep();
     }
@@ -561,6 +563,13 @@ public class RedAuto extends OpMode {
     private boolean intakeWanted() {
         Step step = steps[stepIndex];
         return !done && (step.kind == Kind.INTAKE_DRIVE || (step.kind == Kind.SHOOT && feeding));
+    }
+
+    /** Command the flower dropdown straight to UP and hold it there (same as TeleOp's liftDropdown). */
+    private void liftDropdown() {
+        dropdownTarget = dropdownCommand = DROPDOWN_UP;
+        dropdownLastNs = System.nanoTime();
+        dropdownServo.setPosition(DROPDOWN_UP);
     }
 
     /** Same sweep as TeleOp Scrimage: full 0 <-> 0.83 travel in DROPDOWN_TRAVEL_S. */
