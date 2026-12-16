@@ -7,6 +7,7 @@
 - Applied in `ServoTurretAim` for **Biobuzz Motor Control** and **TeleOp Scrimage**.
 - `turretServo` and `turretServo2` are Axon MAX/MINI MK2 positional servos, configured for full 360-degree travel with 500–2500 microsecond PWM. Program both servos for that full range.
 - Both servo positions **0.5** point the shooter straight forward. User correction: clockwise turret rotation increases BOTH `turretServo` and `turretServo2`; they receive identical position commands and SDK directions remain FORWARD on both.
+- The paired output takes one shared position for both ports. The legacy `SERVO2_TRIM` setting is ignored; telemetry and aim mapping also report identical positions.
 - Every valid tracking update sends both position commands and explicitly enables PWM on both ports, including while holding a target. The two hardware names must refer to different physical ports; INIT rejects a duplicate port mapping. Telemetry shows both connections and the last positions sent. Scrimage's reset lockout still prevents output writes until position is reset.
 - Calibrated turret travel is **-156.414 to +156.414 degrees**, using the original **0.0–1.0** servo range. **0.5 remains forward/zero**, and the gear ratio is unchanged.
 - All servo-turret OpModes again select the current reachable aim directly, using the original **400 deg/s** command slew. The forced/latched reverse-sweep planner has been removed. Changes to the aim take effect on the next valid update; tracking never inserts a center waypoint.

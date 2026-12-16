@@ -45,21 +45,21 @@ public final class ServoTurret {
         this.servo1 = servo1;
         this.servo2 = servo2;
         if (centerOnInit) {
-            writePair(ServoTurretAim.NEUTRAL, aim.servo2Position());
+            writePair(ServoTurretAim.NEUTRAL);
         }
         lastNs = System.nanoTime();
     }
 
-    private void writePair(double position1, double position2) {
+    private void writePair(double position1) {
         ensureConfigured();
         // Never gate the pair on servo 1 alone: servo 2 needs its own position and enabled PWM
         // even when servo 1 is holding still. Load both positions before enabling the outputs.
         servo1.setPosition(position1);
-        servo2.setPosition(position2);
+        servo2.setPosition(position1);
         servo1.setPwmEnable();
         servo2.setPwmEnable();
         lastPosition = position1;
-        lastPosition2 = position2;
+        lastPosition2 = position1;
     }
 
     private void ensureConfigured() {
@@ -73,7 +73,7 @@ public final class ServoTurret {
     public void center() {
         enabled = false;
         aim.center();
-        writePair(0.5, 0.5);
+        writePair(0.5);
         estimatedDeg = 0;
         onTargetSinceNs = 0;
         lastNs = System.nanoTime();
@@ -194,7 +194,7 @@ public final class ServoTurret {
         } else {
             write = aim.update(enabled, x, y, heading, goalX, goalY, dt);
         }
-        if (write) writePair(aim.servo1Position(), aim.servo2Position());
+        if (write) writePair(aim.servo1Position());
         followCommand(dt);
         trackOnTarget(write, now);
     }
@@ -249,7 +249,7 @@ public final class ServoTurret {
                 valid ? velocity.vx : Double.NaN, valid ? velocity.vy : Double.NaN,
                 valid ? velocity.omega : Double.NaN,
                 valid ? goal.x() : Double.NaN, valid ? goal.y() : Double.NaN, flightTimeS, dt);
-        if (write) writePair(aim.servo1Position(), aim.servo2Position());
+        if (write) writePair(aim.servo1Position());
         followCommand(dt);
         trackOnTarget(write, now);
     }

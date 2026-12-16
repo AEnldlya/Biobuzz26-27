@@ -62,8 +62,16 @@ public final class ServoTurretOutputTest {
 
         ServoTurretAim.SERVO2_TRIM = .02;
         update(turret, auto);
-        near(controller.positions[0], .5, "trim leaves servo 1 stationary");
-        near(controller.positions[1], .52, "servo 2 trim is applied even with stationary servo 1");
+        near(controller.positions[0], .5, "legacy trim leaves servo 1 stationary");
+        near(controller.positions[1], .5, "legacy trim cannot offset servo 2");
+        ServoTurretAim mapping = new ServoTurretAim();
+        near(mapping.servo1Position(), mapping.servo2Position(), "aim mapping ignores legacy trim too");
+        for (double side : new double[]{-48, 48}) {
+            Pose sideGoal = new Pose(0, side);
+            if (auto) turret.updateAuto(ROBOT, new Velocity(0, 0, 0), sideGoal, .5);
+            else turret.update(ROBOT, sideGoal, false);
+            near(controller.positions[0], controller.positions[1], "non-neutral commands match on both ports");
+        }
 
         turret.update(ROBOT, GOAL, true);
         check(!controller.enabled[0] && !controller.enabled[1], "pause removes BOTH PWM signals");
@@ -126,6 +134,7 @@ public final class ServoTurretOutputTest {
             near(turret.speedInPerS(), 20, "speed from field velocity");
             near(turret.leadDistanceIn(), Math.hypot(48, 20) - 48, "strafing lengthens the shot");
             check(controller.positions[0] > .5, "strafing left leads the turret clockwise");
+            near(controller.positions[0], controller.positions[1], "moving-shot servo positions match");
             check(turret.status() == ServoTurretAim.Status.TRACKING, "moving aim tracks");
 
             turret.update(ROBOT, new Velocity(1, 0, 0), GOAL, false);

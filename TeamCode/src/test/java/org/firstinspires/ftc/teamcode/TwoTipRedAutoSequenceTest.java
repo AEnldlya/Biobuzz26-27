@@ -7,60 +7,99 @@ public final class TwoTipRedAutoSequenceTest {
     private static int checks;
 
     public static void main(String[] args) {
-        TwoTipRedAutoSequence s = new TwoTipRedAutoSequence();
+        verifySequence(true); // newest red export
+        verifySequence(false); // unchanged blue sequence
+        System.out.println("TwoTipRedAutoSequence: " + checks + " checks passed");
+    }
+
+    private static void verifySequence(boolean chained) {
+        TwoTipRedAutoSequence s = new TwoTipRedAutoSequence(chained);
         expect(s, IDLE, false, false, false, false);
         s.start(0);
         expect(s, SHOT1, false, false, false, true);
-        s.update(1.999, true); // Arrival flags cannot skip shooting waits.
+        s.update(1.999, true);
         expect(s, SHOT1, false, false, false, true);
         s.update(2, false);
         expect(s, SHOT1, true, false, false, true);
-        s.update(2.999, false);
+        s.update(2.499, false);
         expect(s, SHOT1, true, false, false, true);
-        s.update(3, false);
+        s.update(2.5, false);
         expect(s, SHOT1, true, true, false, true);
-        s.update(4.499, false);
+        s.update(3, true);
         expect(s, SHOT1, true, true, false, true);
-        s.update(4.5, false);
-        expect(s, DRIVE_PICKUP1, true, false, false, true);
-        s.update(7.999, false);
-        expect(s, DRIVE_PICKUP1, true, false, false, true);
+        s.update(3.001, true);
+        expect(s, DRIVE_PICKUP1_APPROACH, true, false, false, true);
+        s.update(4, false);
+        expect(s, DRIVE_PICKUP1_APPROACH, true, false, false, true);
+        if (!chained) {
+            s.update(4, true);
+            expect(s, DRIVE_PICKUP1, true, false, false, true);
+        }
+        s.update(5, true);
+        expect(s, PICKUP1, true, false, false, true);
+        s.update(6, true);
+        expect(s, PICKUP1, true, false, false, true);
+        s.update(6.001, false);
+        expect(s, DRIVE_SHOT2, false, false, false, true);
+        s.update(7, false);
+        expect(s, DRIVE_SHOT2, false, false, false, true);
         s.update(8, true);
-        expect(s, PICKUP1, true, false, false, true);
+        expect(s, SHOT2, true, false, true, true);
+        near(s.elapsedS(), 0, "shot 2 dwell starts after follower completion");
         s.update(8.999, true);
-        expect(s, PICKUP1, true, false, false, true);
+        expect(s, SHOT2, true, false, true, true);
         s.update(9, false);
-        expect(s, DRIVE_SHOT2, false, false, false, true);
-        s.update(14.999, false);
-        expect(s, DRIVE_SHOT2, false, false, false, true);
-        s.update(15, true);
-        expect(s, SHOT2, true, false, true, true);
-        near(s.elapsedS(), 0, "shot 2 wait starts at arrival, not at drive launch");
-        s.update(15.999, true);
-        expect(s, SHOT2, true, false, true, true);
-        s.update(16, false);
         expect(s, SHOT2, true, true, true, true);
-        s.update(17.799, false);
+        s.update(10, true);
         expect(s, SHOT2, true, true, true, true);
-        s.update(17.8, false);
+        s.update(10.001, false);
+        expect(s, DRIVE_PICKUP2, true, false, true, true);
+        s.update(11, false);
+        expect(s, DRIVE_PICKUP2, true, false, true, true);
+        s.update(12, true);
+        expect(s, PICKUP2, true, false, true, true);
+        near(s.elapsedS(), 0, "second pickup receives its own dwell");
+        s.update(14, true);
+        expect(s, PICKUP2, true, false, true, true);
+        s.update(14.001, false);
+        expect(s, DRIVE_SHOT3, false, false, true, true);
+        s.update(15, false);
+        expect(s, DRIVE_SHOT3, false, false, true, true);
+        s.update(16, true);
+        expect(s, SHOT3, true, false, false, true);
+        s.update(16.999, true);
+        expect(s, SHOT3, true, false, false, true);
+        s.update(17, false);
+        expect(s, SHOT3, true, true, false, true);
+        s.update(18, true);
+        expect(s, SHOT3, true, true, false, true);
+        s.update(18.001, false);
         expect(s, PARK, false, false, false, true);
-        s.update(19.999, false);
+        s.update(19, false);
         expect(s, PARK, false, false, false, true);
         s.update(20, true);
         expect(s, DONE, false, false, false, false);
         s.update(40, true);
         expect(s, DONE, false, false, false, false);
 
-        // A missed loop must not feed while the robot starts the next path.
-        TwoTipRedAutoSequence delayed = new TwoTipRedAutoSequence();
+        // Delayed loops cannot skip line2 or start a pickup's dwell before its path completes.
+        TwoTipRedAutoSequence delayed = new TwoTipRedAutoSequence(chained);
         delayed.start(0);
         delayed.update(5.5, false);
-        expect(delayed, DRIVE_PICKUP1, true, false, false, true);
+        expect(delayed, DRIVE_PICKUP1_APPROACH, true, false, false, true);
         delayed.update(20, false);
-        expect(delayed, DRIVE_PICKUP1, true, false, false, true);
-        delayed.update(21, true);
+        expect(delayed, DRIVE_PICKUP1_APPROACH, true, false, false, true);
+        if (!chained) {
+            delayed.update(21, true);
+            expect(delayed, DRIVE_PICKUP1, true, false, false, true);
+        }
+        delayed.update(22, true);
+        expect(delayed, PICKUP1, true, false, false, true);
         near(delayed.elapsedS(), 0, "late pickup receives its entire dwell");
-        System.out.println("TwoTipRedAutoSequence: " + checks + " checks passed");
+        delayed.update(23, true);
+        expect(delayed, PICKUP1, true, false, false, true);
+        delayed.update(23.001, false);
+        expect(delayed, DRIVE_SHOT2, false, false, false, true);
     }
 
     private static void expect(TwoTipRedAutoSequence s, TwoTipRedAutoSequence.Stage stage,

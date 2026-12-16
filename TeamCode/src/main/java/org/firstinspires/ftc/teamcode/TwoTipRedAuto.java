@@ -8,7 +8,6 @@ import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.pedropathing.paths.interpolator.Interpolator;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -19,7 +18,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
  * Turtle Tracer paths in FIELD coordinates, with timed intake/transfer substeps.
- * Two shots and one pickup, then drive directly from shot 2 to parking.
+ * Complete Turtle Tracer route: three shots, two pickups, then parking.
  * Shooter stays enabled from START through the park path, using the existing closest-net
  * regression and ServoTurret. No start-relative coordinate conversion or extra shot waits.
  */
@@ -33,13 +32,32 @@ public class TwoTipRedAuto extends OpMode {
     static final double DROPDOWN_UP = 0.0;
     static final double DROPDOWN_DOWN = 0.83;
     static final double DROPDOWN_TRAVEL_S = 0.8;
-    static final double ARRIVAL_TOLERANCE_IN = 1.5;
+    static final double PICKUP_TOLERANCE_IN = 1.5;
+
+    /** Red pickup arrival ignores heading/velocity settling inside the requested X/Y box. */
+    static boolean pickupReached(Alliance alliance, TwoTipRedAutoSequence.Stage stage,
+                                 Pose robot, boolean fresh) {
+        if (alliance != Alliance.RED || !fresh || !FieldLocalizer.isFinite(robot)) return false;
+        Pose target;
+        if (stage == TwoTipRedAutoSequence.Stage.DRIVE_PICKUP1_APPROACH) target = PICKUP1;
+        else if (stage == TwoTipRedAutoSequence.Stage.DRIVE_PICKUP2) target = PICKUP2;
+        else return false;
+        return Math.abs(robot.x() - target.x()) <= PICKUP_TOLERANCE_IN
+                && Math.abs(robot.y() - target.y()) <= PICKUP_TOLERANCE_IN;
+    }
 
     private static final PoseFactory P = PoseFactory.degrees();
     static final Pose START = P.of(57.000, 7.000, -180.000);
     static final Pose PICKUP1 = P.of(9.000, 8.000, 180.000);
-    static final Pose SHOT2 = P.of(43.506, 124.572, -215.7853509979435);
-    static final Pose PARK = P.of(12.543, 96.896, 180.0);
+    // Hold each endpoint at the heading supplied by its tangent/reverse-tangent path.
+    static final Pose SHOT2 = P.of(38.333, 123.949,
+            Math.toDegrees(Math.atan2(123.949 - 116.986, 38.333 - 19.723)));
+    static final Pose PICKUP2 = P.of(48.144, 128.974,
+            Math.toDegrees(Math.atan2(141.000 - 128.974, 48.333 - 48.144)));
+    static final Pose SHOT3 = P.of(38.333, 127.600,
+            Math.toDegrees(Math.atan2(140.667 - 127.600, 48.333 - 38.333)));
+    static final Pose PARK = P.of(10.667, 99.000,
+            Math.toDegrees(Math.atan2(99.000 - 127.600, 10.667 - 38.333)) + 180.0);
 
     private Follower follower;
     private FieldLocalizer localizer;
@@ -51,7 +69,7 @@ public class TwoTipRedAuto extends OpMode {
     private ScrimageShooter shooter;
     private Field.CellSide cell;
     private Paths paths;
-    private final TwoTipRedAutoSequence sequence = new TwoTipRedAutoSequence();
+    private TwoTipRedAutoSequence sequence;
     private final ElapsedTime autoTimer = new ElapsedTime();
     private double dropdownCommand = DROPDOWN_UP;
     private long dropdownLastNs;
@@ -70,6 +88,7 @@ public class TwoTipRedAuto extends OpMode {
         follower.holdEnd.set(true);
         follower.setPose(fieldPose(START));
         paths = new Paths(alliance());
+        sequence = new TwoTipRedAutoSequence(alliance() == Alliance.RED);
         intakeMotor = hardwareMap.get(DcMotor.class, "intakeMotor");
         transferMotor = hardwareMap.get(DcMotor.class, "transferMotor");
         intakeMotor.setPower(0);
@@ -79,7 +98,7 @@ public class TwoTipRedAuto extends OpMode {
         Pose start = fieldPose(START);
         telemetry.addData("Two Tip alliance / start", "%s / (%.1f, %.1f), heading %.0f deg",
                 alliance(), start.x(), start.y(), Math.toDegrees(start.heading()));
-        telemetry.addLine("Dropdown UP. Shooter starts at START; preload intake at 2 s, transfer at 3 s.");
+        telemetry.addLine("Dropdown UP. Preload: spin-up 2 s, intake at 2 s, transfer at 2.5 s; depart after 3 s.");
         telemetry.update();
     }
 
@@ -119,7 +138,15 @@ public class TwoTipRedAuto extends OpMode {
             shooter.stop();
         }
         TwoTipRedAutoSequence.Stage previous = sequence.stage();
-        sequence.update(autoTimer.seconds(), arrivedAtDriveEndpoint());
+        double nowS = autoTimer.seconds();
+        boolean pickupArrived = pickupReached(alliance(), previous, follower.pose(), localizer.isReady());
+        if (pickupArrived && follower.isBusy()) {
+            follower.stop();
+            follower.drivetrain.stop();
+            // Stay at the accepted position instead of chasing the exact pickup coordinate.
+            follower.hold(follower.pose());
+        }
+        sequence.update(nowS, pickupArrived || !follower.isBusy());
         if (sequence.stage() != previous) enterStage();
         if (sequence.stage() == TwoTipRedAutoSequence.Stage.DONE) {
             stop();
@@ -162,40 +189,27 @@ public class TwoTipRedAuto extends OpMode {
 
     private void enterStage() {
         switch (sequence.stage()) {
-            case DRIVE_PICKUP1:
+            case DRIVE_PICKUP1_APPROACH:
                 follower.follow(paths.driveToPickup1);
                 break;
-            case PICKUP1:
-                follower.hold(fieldPose(PICKUP1));
+            case DRIVE_PICKUP1:
+                follower.follow(paths.line2);
                 break;
             case DRIVE_SHOT2:
                 follower.follow(paths.exitPickup1);
                 break;
-            case SHOT2:
-                follower.hold(fieldPose(SHOT2));
+            case DRIVE_PICKUP2:
+                follower.follow(paths.pathToPickup3);
+                break;
+            case DRIVE_SHOT3:
+                follower.follow(paths.pathToShoot3);
                 break;
             case PARK:
-                follower.follow(paths.line6);
+                follower.follow(paths.park);
                 break;
             default:
                 break;
         }
-    }
-
-    private boolean arrivedAtDriveEndpoint() {
-        Pose endpoint;
-        switch (sequence.stage()) {
-            case DRIVE_PICKUP1: endpoint = PICKUP1; break;
-            case DRIVE_SHOT2: endpoint = SHOT2; break;
-            case PARK: endpoint = PARK; break;
-            default: return false;
-        }
-        if (!localizer.isReady()) return false;
-        endpoint = fieldPose(endpoint);
-        // Start the wait/intake as soon as the robot reaches the endpoint, without waiting
-        // for Pedro's extra heading/velocity settle. A path timeout alone is not arrival.
-        return Math.hypot(endpoint.x() - follower.pose().x(), endpoint.y() - follower.pose().y())
-                <= ARRIVAL_TOLERANCE_IN;
     }
 
     private void moveDropdown() {
@@ -223,23 +237,36 @@ public class TwoTipRedAuto extends OpMode {
         }
     }
 
-    /** Retained Turtle Tracer paths; parking now starts directly from the shot-2 heading. */
+    /** Red uses the newest export; blue retains its previous geometry and separate pickup legs. */
     static final class Paths {
-        final Path driveToPickup1, exitPickup1, line6;
+        final Path driveToPickup1, line2, exitPickup1, pathToPickup3, pathToShoot3, park;
         private final Alliance alliance;
 
         Paths(Alliance alliance) {
             this.alliance = alliance;
-            driveToPickup1 = line(
-                    point(57.000, 7.000), point(9.000, 8.000)
-            ).heading(Interpolator.constant(heading(0)).reverse());
+            Path approach = line(point(57.000, 7.000), point(30.333, 8.000))
+                    .constant(heading(180));
+            line2 = line(point(30.333, 8.000), point(9.000, 8.000)).tangent();
+            boolean latestRed = alliance == Alliance.RED;
+            driveToPickup1 = latestRed ? path(approach, line2) : approach;
+            double shot2Y = latestRed ? 123.949 : 125.933;
+            double pickup2Y = latestRed ? PICKUP2.y() : 127.600;
+            double shot3Y = latestRed ? 127.600 : 125.933;
+            double shot2ControlX = latestRed ? 19.723 : 25.723;
             exitPickup1 = path(
                     line(point(9.000, 8.000), point(17.056, 17.561)).constant(heading(180)),
                     curve(point(17.056, 17.561), point(58.123, 38.732),
-                            point(24.898, 137.985), point(43.506, 124.572)).reverseTangent()
+                            point(shot2ControlX, 116.986), point(38.333, shot2Y)).tangent()
             );
-            line6 = line(point(43.506, 124.572), point(12.543, 96.896))
-                    .linear(heading(-215.7853509979435), heading(180));
+            pathToPickup3 = curve(point(38.333, shot2Y), point(47.000, 115.000),
+                    point(48.144, pickup2Y))
+                    .facingPoint(point(48.333, 141.000))
+                    .with(Constants.foresightConfig.maxVelocityConstraint.at(10.0));
+            pathToShoot3 = curve(point(48.144, pickup2Y), point(46.733, 115.000),
+                    point(38.333, shot3Y))
+                    .facingPoint(point(48.333, 140.667))
+                    .with(Constants.foresightConfig.maxVelocityConstraint.at(9.0));
+            park = line(point(38.333, shot3Y), point(10.667, 99.000)).reverseTangent();
         }
 
         private Pose point(double x, double y) { return alliance.fromRed(P.of(x, y, 0)); }
