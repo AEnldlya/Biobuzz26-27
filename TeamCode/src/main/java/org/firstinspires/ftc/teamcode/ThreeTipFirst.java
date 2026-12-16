@@ -37,9 +37,9 @@ public class ThreeTipFirst extends OpMode {
 
     private static final PoseFactory P = PoseFactory.degrees();
     static final Pose START = P.of(57.000, 7.000, -180.000);
-    static final Pose PICKUP1 = P.of(16.000, 7.000, 180.000);
+    static final Pose PICKUP1 = P.of(14.400, 7.000, 180.000);
     static final Pose SHOT2 = P.of(57.000, 7.000, 180.000);
-    static final Pose FLOWER = P.of(16.000, 48.000, 180.000);
+    static final Pose FLOWER = P.of(15.000, 48.000, 180.000);
     static final Pose SHOT3 = P.of(57.000, 20.000, 180.000);
 
     /**

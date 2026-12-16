@@ -27,8 +27,8 @@ Estimated timeline: reach shot 2 at about 8 s, leave at about 19 s, reach the fl
 and leave it at about 26 s. The robot is back at the final shot around 29 s, so the final shot is
 likely cut off by the 29-second stop.
 
-The pickup paths still end at x = 10, but the arrival boxes are centered at x = 16:
-`(16, 7)` and the flower `(16, 48)`. A pickup counts as reached when a fresh pose is
+The pickup paths still end at x = 10, but the arrival boxes are centered short of that:
+`(14.4, 7)` for the first pickup and `(15, 48)` for the flower. A pickup counts as reached when a fresh pose is
 within **±1.5 inches in X and Y** of that point. At the first pickup the robot then turns
 straight back to shoot. At the flower it holds that position for the 4-second wait.
 Shots use normal follower completion. No time-based skipping.
