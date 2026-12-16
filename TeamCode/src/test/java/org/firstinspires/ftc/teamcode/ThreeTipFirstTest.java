@@ -38,44 +38,46 @@ public final class ThreeTipFirstTest {
         expect(s, DRIVE_PICKUP1, true, false, false, true);
         s.update(4, false);
         expect(s, DRIVE_PICKUP1, true, false, false, true);
-        // First pickup: 1 s with the intake on.
+        // First pickup: no wait, straight back to shoot on arrival; intake off for the return.
         s.update(5, true);
-        expect(s, PICKUP1, true, false, false, true);
-        s.update(6, true);
-        expect(s, PICKUP1, true, false, false, true);
-        s.update(6.001, false);
         expect(s, DRIVE_SHOT2, false, false, false, true);
         s.update(7, false);
         expect(s, DRIVE_SHOT2, false, false, false, true);
-        // Shot 2: 15 s, transfer after 1 s.
+        // Shot 2: hold 15 s with no feeding, then intake, transfer 1 s later, leave after 3 s.
         s.update(8, true);
-        expect(s, SHOT2, true, false, false, true);
-        s.update(8.999, true);
-        expect(s, SHOT2, true, false, false, true);
-        s.update(9, true);
-        expect(s, SHOT2, true, true, false, true);
+        expect(s, SHOT2, false, false, false, true);
+        s.update(15, true);
+        expect(s, SHOT2, false, false, false, true);
+        s.update(22.999, true);
+        expect(s, SHOT2, false, false, false, true);
         s.update(23, true);
+        expect(s, SHOT2, true, false, false, true);
+        s.update(23.999, true);
+        expect(s, SHOT2, true, false, false, true);
+        s.update(24, true);
         expect(s, SHOT2, true, true, false, true);
-        // Flower: dropdown down from departure, 4 s with the intake on.
-        // (Virtual clock: on the robot, the 29-second cutoff stops mechanisms before this ends.)
-        s.update(23.001, true);
-        expect(s, DRIVE_FLOWER, true, false, true, true);
-        s.update(25, false);
-        expect(s, DRIVE_FLOWER, true, false, true, true);
         s.update(26, true);
+        expect(s, SHOT2, true, true, false, true);
+        // Flower: dropdown goes down right after shot 2, 4 s with the intake on.
+        // (Virtual clock: on the robot, the 29-second cutoff stops mechanisms before this ends.)
+        s.update(26.001, true);
+        expect(s, DRIVE_FLOWER, true, false, true, true);
+        s.update(28, false);
+        expect(s, DRIVE_FLOWER, true, false, true, true);
+        s.update(29, true);
         expect(s, FLOWER, true, false, true, true);
-        s.update(30, true);
+        s.update(33, true);
         expect(s, FLOWER, true, false, true, true);
-        s.update(30.001, false);
+        s.update(33.001, false);
         expect(s, DRIVE_SHOT3, false, false, true, true);
         // Final shot: dropdown raises, 3 s, transfer after 1 s, then done.
-        s.update(32, true);
-        expect(s, SHOT3, true, false, false, true);
-        s.update(33, true);
-        expect(s, SHOT3, true, true, false, true);
         s.update(35, true);
+        expect(s, SHOT3, true, false, false, true);
+        s.update(36, true);
         expect(s, SHOT3, true, true, false, true);
-        s.update(35.001, true);
+        s.update(38, true);
+        expect(s, SHOT3, true, true, false, true);
+        s.update(38.001, true);
         expect(s, DONE, false, false, false, false);
         s.update(50, true);
         expect(s, DONE, false, false, false, false);
@@ -88,8 +90,14 @@ public final class ThreeTipFirstTest {
         s.update(20, false);
         expect(s, DRIVE_PICKUP1, true, false, false, true);
         s.update(22, true);
-        expect(s, PICKUP1, true, false, false, true);
-        near(s.elapsedS(), 0, "late pickup still gets its whole dwell");
+        expect(s, DRIVE_SHOT2, false, false, false, true);
+        near(s.elapsedS(), 0, "return drive starts the moment the pickup is reached");
+        // The dropdown sweep at INIT starts from the last command, clamped to its travel.
+        near(ThreeTipFirst.dropdownStart(0.83), 0.83, "left DOWN: sweep up from DOWN");
+        near(ThreeTipFirst.dropdownStart(0.4), 0.4, "partway: sweep up from there");
+        near(ThreeTipFirst.dropdownStart(1.0), 0.83, "beyond DOWN clamps to DOWN");
+        near(ThreeTipFirst.dropdownStart(-0.2), 0.0, "below UP clamps to UP");
+        near(ThreeTipFirst.dropdownStart(Double.NaN), 0.0, "unknown: command UP");
     }
 
     private static void verifyPickupTolerance(ThreeTipFirstSequence.Stage stage, Pose target) {

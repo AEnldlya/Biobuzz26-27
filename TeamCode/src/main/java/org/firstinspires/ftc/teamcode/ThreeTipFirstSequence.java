@@ -6,7 +6,7 @@ package org.firstinspires.ftc.teamcode;
  */
 final class ThreeTipFirstSequence {
     enum Stage {
-        IDLE, SHOT1, DRIVE_PICKUP1, PICKUP1, DRIVE_SHOT2, SHOT2,
+        IDLE, SHOT1, DRIVE_PICKUP1, DRIVE_SHOT2, SHOT2,
         DRIVE_FLOWER, FLOWER, DRIVE_SHOT3, SHOT3, DONE
     }
 
@@ -16,10 +16,11 @@ final class ThreeTipFirstSequence {
     static final double FIRST_INTAKE_BEFORE_TRANSFER_S = 0.5;
     // Shots 2 and 3: intake first, then transfer feeds the shooter.
     static final double INTAKE_BEFORE_TRANSFER_S = 1.0;
-    // Waits from the Turtle Tracer export, except shot 2 (export 5 s, raised to 15 s on request;
-    // the flower pickup and final shot then run into the 29-second cutoff).
-    static final double PICKUP1_WAIT_S = 1.0;
-    static final double SHOT2_WAIT_S = 15.0;
+    // No wait at the first pickup: it heads straight back to shoot once it arrives.
+    // Shot 2: hold at (57, 7) for SHOT2_DELAY_S first, then shoot for SHOT2_SHOOT_S.
+    static final double SHOT2_DELAY_S = 15.0;
+    static final double SHOT2_SHOOT_S = 3.0;
+    // Flower wait from the Turtle Tracer export.
     static final double FLOWER_WAIT_S = 4.0;
     // Final shot at the end of backTooShoot (the export stops on arrival).
     static final double SHOT3_WAIT_S = 3.0;
@@ -40,16 +41,13 @@ final class ThreeTipFirstSequence {
                 if (elapsedS() > FIRST_SHOT_WAIT_S) enter(Stage.DRIVE_PICKUP1);
                 break;
             case DRIVE_PICKUP1:
-                if (pathComplete) enter(Stage.PICKUP1);
-                break;
-            case PICKUP1:
-                if (elapsedS() > PICKUP1_WAIT_S) enter(Stage.DRIVE_SHOT2);
+                if (pathComplete) enter(Stage.DRIVE_SHOT2);
                 break;
             case DRIVE_SHOT2:
                 if (pathComplete) enter(Stage.SHOT2);
                 break;
             case SHOT2:
-                if (elapsedS() > SHOT2_WAIT_S) enter(Stage.DRIVE_FLOWER);
+                if (elapsedS() > SHOT2_DELAY_S + SHOT2_SHOOT_S) enter(Stage.DRIVE_FLOWER);
                 break;
             case DRIVE_FLOWER:
                 if (pathComplete) enter(Stage.FLOWER);
@@ -80,9 +78,9 @@ final class ThreeTipFirstSequence {
         switch (stage) {
             case SHOT1:
                 return elapsedS() >= FIRST_SPINUP_S;
-            case DRIVE_PICKUP1:
-            case PICKUP1:
             case SHOT2:
+                return elapsedS() >= SHOT2_DELAY_S;
+            case DRIVE_PICKUP1:
             case DRIVE_FLOWER:
             case FLOWER:
             case SHOT3:
@@ -93,12 +91,19 @@ final class ThreeTipFirstSequence {
     }
 
     boolean transferOn() {
-        if (stage == Stage.SHOT1) return elapsedS() >= FIRST_SPINUP_S + FIRST_INTAKE_BEFORE_TRANSFER_S;
-        return (stage == Stage.SHOT2 || stage == Stage.SHOT3)
-                && elapsedS() >= INTAKE_BEFORE_TRANSFER_S;
+        switch (stage) {
+            case SHOT1:
+                return elapsedS() >= FIRST_SPINUP_S + FIRST_INTAKE_BEFORE_TRANSFER_S;
+            case SHOT2:
+                return elapsedS() >= SHOT2_DELAY_S + INTAKE_BEFORE_TRANSFER_S;
+            case SHOT3:
+                return elapsedS() >= INTAKE_BEFORE_TRANSFER_S;
+            default:
+                return false;
+        }
     }
 
-    /** Down from leaving shot 2 until the final shot, which raises it (as Two Tip does). */
+    /** Down from the end of shot 2 until the final shot, which raises it (as Two Tip does). */
     boolean dropdownDown() {
         return stage == Stage.DRIVE_FLOWER || stage == Stage.FLOWER || stage == Stage.DRIVE_SHOT3;
     }

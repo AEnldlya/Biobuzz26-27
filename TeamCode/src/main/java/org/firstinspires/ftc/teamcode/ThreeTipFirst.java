@@ -17,8 +17,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
  * Three Tip First (red): Turtle Tracer paths in FIELD coordinates.
- * Preload shot at the start, first pickup at (10, 7), back to (57, 7) for shot 2,
- * flower pickup at (10, 48), back to (57, 20) for the final shot.
+ * Preload shot at the start, first pickup toward (10, 7) with no wait, back to (57, 7):
+ * hold 15 s, then shoot 2. Flower pickup toward (10, 48), back to (57, 20) for the final shot.
  * Shooter, turret, intake/transfer and dropdown work the same way as Two Tip Red Auto.
  */
 @Autonomous(name = "Three Tip First", group = "Biobuzz", preselectTeleOp = "Red Scrimage TeleOp")
@@ -72,10 +72,13 @@ public class ThreeTipFirst extends OpMode {
 
     @Override
     public void init() {
-        // Lift first, even before the follower/turret finish initializing.
+        // Raise the flower dropdown during INIT. Start the sweep from its last command (e.g. left
+        // DOWN when the previous auto was cut off at the flower): an instant full-travel jump can
+        // brown out the Axon and stop it partway. init_loop then sweeps it UP in 0.8 s.
         dropdownServo = hardwareMap.get(Servo.class, "dropdownServo");
-        dropdownServo.setPosition(DROPDOWN_UP);
-        dropdownCommand = DROPDOWN_UP;
+        dropdownCommand = dropdownStart(dropdownServo.getPosition());
+        dropdownLastNs = System.nanoTime();
+        dropdownServo.setPosition(dropdownCommand);
         hubs = new Hubs(hardwareMap);
         localizer = Constants.localizer(hardwareMap);
         follower = new Follower(localizer, Constants.drivetrain(hardwareMap), Constants.algorithm());
@@ -91,24 +94,31 @@ public class ThreeTipFirst extends OpMode {
         turret = new ServoTurret(hardwareMap);
         telemetry.addData("Three Tip First start", "(%.1f, %.1f), heading %.0f deg",
                 START.x(), START.y(), Math.toDegrees(START.heading()));
-        telemetry.addLine("Dropdown UP. Preload: spin-up 2 s, intake at 2 s, transfer at 2.5 s; depart after 3 s.");
+        telemetry.addLine("Dropdown raising. Preload: spin-up 2 s, intake at 2 s, transfer at 2.5 s; depart after 3 s.");
         telemetry.update();
+    }
+
+    /** Sweep start: the last commanded position, clamped to the dropdown's travel; else UP. */
+    static double dropdownStart(double lastCommand) {
+        if (!Double.isFinite(lastCommand)) return DROPDOWN_UP;
+        return Math.max(DROPDOWN_UP, Math.min(DROPDOWN_DOWN, lastCommand));
     }
 
     @Override
     public void init_loop() {
         hubs.clearCache();
         follower.update();
+        moveDropdown(); // sequence is IDLE, so this sweeps toward UP
         telemetry.addData("Localization", localizer.status());
-        telemetry.addData("Dropdown", "UP (%.2f)", dropdownCommand);
+        telemetry.addData("Dropdown", "%s (%.2f)",
+                dropdownCommand == DROPDOWN_UP ? "UP" : "raising", dropdownCommand);
         telemetry.update();
     }
 
     @Override
     public void start() {
-        dropdownServo.setPosition(DROPDOWN_UP);
-        dropdownCommand = DROPDOWN_UP;
-        dropdownLastNs = System.nanoTime();
+        // Finish any remaining sweep up (normally already UP after INIT).
+        moveDropdown();
         autoTimer.reset();
         sequence.start(0.0);
         follower.hold(START);
