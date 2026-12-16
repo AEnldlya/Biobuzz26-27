@@ -18,7 +18,7 @@ final class ThreeTipFirstSequence {
     static final double INTAKE_BEFORE_TRANSFER_S = 1.0;
     // No wait at the first pickup: it heads straight back to shoot once it arrives.
     // Shot 2: hold at (57, 7) for SHOT2_DELAY_S first, then shoot for SHOT2_SHOOT_S.
-    static final double SHOT2_DELAY_S = 15.0;
+    static final double SHOT2_DELAY_S = 8.0;
     static final double SHOT2_SHOOT_S = 3.0;
     // Flower wait from the Turtle Tracer export.
     static final double FLOWER_WAIT_S = 4.0;

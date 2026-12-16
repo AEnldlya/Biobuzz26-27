@@ -8,9 +8,9 @@ It preselects **Red Scrimage TeleOp**.
 | --- | --- | ---: | --- | --- | --- |
 | INIT | Start `(57, 7)` | — | Off | Off | Sweeps up |
 | Preload shot | Start `(57, 7)` | 3 s (added) | On at 2 s | On at 2.5 s | Up |
-| Drive to pickup 1 | `DriveToShoot`: line to `(10, 7)` | None (export: 1 s) | On | Off | Up |
+| Drive to pickup 1 | `DriveToShoot`: line to `(10, 7)`, max 10 in/s from x = 35 | None (export: 1 s) | On | Off | Up |
 | Return to shot 2 | `BackToShoot`: line to `(57, 7)` | None | Off | Off | Up |
-| Shot 2 | `(57, 7)` | Hold 15 s, then shoot 3 s | On after 15 s | On after 16 s | Up |
+| Shot 2 | `(57, 7)` | Hold 8 s, then shoot 3 s | On after 8 s | On after 9 s | Up |
 | Drive to flower | `line3`: quadratic, control `(50, 49)`, to `(10, 48)` | None | On | Off | Lowers |
 | Flower pickup | `(10, 48)` | 4 s | On | Off | Down |
 | Return to final shot | `backTooShoot`: quadratic, control `(57, 49)`, to `(57, 20)` | None | Off | Off | Down |
@@ -18,10 +18,14 @@ It preselects **Red Scrimage TeleOp**.
 
 The export drives off at once and stops when it reaches the final shot. The preload shot
 (Two Tip Red's 3-second timing) and the 3-second final shot are added. On request, the
-first pickup has no wait. Shot 2 holds 15 s with nothing feeding, then shoots. Its intake
-starts at 15 s and its transfer at 16 s, and the robot leaves at 18 s. The flower
-wait comes from the export. The robot reaches shot 2 at about 7 s and leaves at about 25 s, so the flower
-pickup and final shot run into the 29-second cutoff.
+first pickup has no wait. It drives the export's line at full speed to x = 35, then at
+most 10 in/s the rest of the way into the balls (`PICKUP1_SLOW_FROM_X`, `PICKUP1_SLOW_IN_PER_S`).
+From full speed it brakes over about 8 to 11 in, so it is slow by about x = 25.
+Shot 2 holds 8 s with nothing feeding, then shoots. Its intake starts at 8 s and its
+transfer at 9 s, and the robot leaves at 11 s. The flower wait comes from the export.
+Estimated timeline: reach shot 2 at about 8 s, leave at about 19 s, reach the flower at about 22 s,
+and leave it at about 26 s. The robot is back at the final shot around 29 s, so the final shot is
+likely cut off by the 29-second stop.
 
 The pickup paths still end at x = 10, but the arrival boxes are centered at x = 16:
 `(16, 7)` and the flower `(16, 48)`. A pickup counts as reached when a fresh pose is

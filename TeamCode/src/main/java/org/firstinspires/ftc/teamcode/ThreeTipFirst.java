@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.api.Paths.curve;
 import static com.pedropathing.api.Paths.line;
+import static com.pedropathing.api.Paths.path;
 
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
@@ -17,8 +18,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
  * Three Tip First (red): Turtle Tracer paths in FIELD coordinates.
- * Preload shot at the start, first pickup toward (10, 7) with no wait, back to (57, 7):
- * hold 15 s, then shoot 2. Flower pickup toward (10, 48), back to (57, 20) for the final shot.
+ * Preload shot at the start, first pickup toward (10, 7) (slow from x = 35) with no wait,
+ * back to (57, 7): hold 8 s, then shoot 2. Flower pickup toward (10, 48), back to (57, 20) for the final shot.
  * Shooter, turret, intake/transfer and dropdown work the same way as Two Tip Red Auto.
  */
 @Autonomous(name = "Three Tip First", group = "Biobuzz", preselectTeleOp = "Red Scrimage TeleOp")
@@ -233,14 +234,24 @@ public class ThreeTipFirst extends OpMode {
         }
     }
 
-    /** The Turtle Tracer export ("ThreeTipRight"), unchanged. Export names in comments. */
+    // First pickup: full speed to x = 35, then this slow cap the rest of the way into the balls.
+    // From full speed it takes ~8-11 in to brake down, so it is slow by about x = 25.
+    static final double PICKUP1_SLOW_FROM_X = 35.0;
+    static final double PICKUP1_SLOW_IN_PER_S = 10.0;
+
+    /** The Turtle Tracer export ("ThreeTipRight"). Export names in comments. */
     static final class Paths {
-        final Path driveToPickup1, backToShoot, driveToFlower, backToShoot3;
+        final Path driveToPickup1, pickup1Slow, backToShoot, driveToFlower, backToShoot3;
 
         Paths() {
-            // DriveToShoot: start -> first pickup.
-            driveToPickup1 = line(P.of(57.000, 7.000, 0.0), P.of(10.000, 7.000, 0.0))
+            // DriveToShoot: start -> first pickup. Same line, split so the end is slow: the
+            // speed cap applies only while following the second segment.
+            Path pickup1Fast = line(P.of(57.000, 7.000, 0.0), P.of(PICKUP1_SLOW_FROM_X, 7.000, 0.0))
                     .constant(Math.toRadians(180));
+            pickup1Slow = line(P.of(PICKUP1_SLOW_FROM_X, 7.000, 0.0), P.of(10.000, 7.000, 0.0))
+                    .constant(Math.toRadians(180))
+                    .with(Constants.foresightConfig.maxVelocityConstraint.at(PICKUP1_SLOW_IN_PER_S));
+            driveToPickup1 = path(pickup1Fast, pickup1Slow);
             // BackToShoot: first pickup -> shot 2.
             backToShoot = line(P.of(10.000, 7.000, 0.0), P.of(57.000, 7.000, 0.0))
                     .constant(Math.toRadians(180));

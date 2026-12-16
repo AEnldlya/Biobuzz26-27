@@ -2,8 +2,12 @@ package org.firstinspires.ftc.teamcode;
 
 import static org.firstinspires.ftc.teamcode.ThreeTipFirstSequence.Stage.*;
 
+import com.pedropathing.config.Modifier;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.pedropathing.paths.PathSegment;
+
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /** Virtual-clock check of Three Tip First: stage order, feed timing, pickup arrival, paths. */
 public final class ThreeTipFirstTest {
@@ -43,41 +47,40 @@ public final class ThreeTipFirstTest {
         expect(s, DRIVE_SHOT2, false, false, false, true);
         s.update(7, false);
         expect(s, DRIVE_SHOT2, false, false, false, true);
-        // Shot 2: hold 15 s with no feeding, then intake, transfer 1 s later, leave after 3 s.
+        // Shot 2: hold 8 s with no feeding, then intake, transfer 1 s later, leave after 3 s.
         s.update(8, true);
         expect(s, SHOT2, false, false, false, true);
-        s.update(15, true);
+        s.update(12, true);
         expect(s, SHOT2, false, false, false, true);
-        s.update(22.999, true);
+        s.update(15.999, true);
         expect(s, SHOT2, false, false, false, true);
-        s.update(23, true);
+        s.update(16, true);
         expect(s, SHOT2, true, false, false, true);
-        s.update(23.999, true);
+        s.update(16.999, true);
         expect(s, SHOT2, true, false, false, true);
-        s.update(24, true);
+        s.update(17, true);
         expect(s, SHOT2, true, true, false, true);
-        s.update(26, true);
+        s.update(19, true);
         expect(s, SHOT2, true, true, false, true);
         // Flower: dropdown goes down right after shot 2, 4 s with the intake on.
-        // (Virtual clock: on the robot, the 29-second cutoff stops mechanisms before this ends.)
-        s.update(26.001, true);
+        s.update(19.001, true);
         expect(s, DRIVE_FLOWER, true, false, true, true);
-        s.update(28, false);
+        s.update(21, false);
         expect(s, DRIVE_FLOWER, true, false, true, true);
-        s.update(29, true);
+        s.update(22, true);
         expect(s, FLOWER, true, false, true, true);
-        s.update(33, true);
+        s.update(26, true);
         expect(s, FLOWER, true, false, true, true);
-        s.update(33.001, false);
+        s.update(26.001, false);
         expect(s, DRIVE_SHOT3, false, false, true, true);
         // Final shot: dropdown raises, 3 s, transfer after 1 s, then done.
-        s.update(35, true);
+        s.update(28, true);
         expect(s, SHOT3, true, false, false, true);
-        s.update(36, true);
+        s.update(29, true);
         expect(s, SHOT3, true, true, false, true);
-        s.update(38, true);
+        s.update(31, true);
         expect(s, SHOT3, true, true, false, true);
-        s.update(38.001, true);
+        s.update(31.001, true);
         expect(s, DONE, false, false, false, false);
         s.update(50, true);
         expect(s, DONE, false, false, false, false);
@@ -119,7 +122,7 @@ public final class ThreeTipFirstTest {
 
     private static void verifyPaths() {
         ThreeTipFirst.Paths paths = new ThreeTipFirst.Paths();
-        line(paths.driveToPickup1, 57, 7, 10, 7, "DriveToShoot");
+        verifySlowPickup(paths);
         line(paths.backToShoot, 10, 7, 57, 7, "BackToShoot");
         // Quadratic midpoints: 0.25 * P0 + 0.5 * control + 0.25 * P2.
         curve(paths.driveToFlower, 57, 7, 41.75, 38.25, 10, 48, "line3");
@@ -129,6 +132,47 @@ public final class ThreeTipFirstTest {
         angle(ThreeTipFirst.START.heading(), Math.PI, "start heading -180");
         near(paths.backToShoot.endPose().x(), ThreeTipFirst.SHOT2.x(), "shot 2 X");
         near(paths.backToShoot3.endPose().y(), ThreeTipFirst.SHOT3.y(), "shot 3 Y");
+    }
+
+    /** DriveToShoot is the same (57, 7) -> (10, 7) line, split so only the end is speed-capped. */
+    private static void verifySlowPickup(ThreeTipFirst.Paths paths) {
+        double splitX = ThreeTipFirst.PICKUP1_SLOW_FROM_X;
+        java.util.List<PathSegment> segments = paths.driveToPickup1.getSegments();
+        check(segments.size() == 2, "first pickup is two chained segments");
+        point(segments.get(0).get(0), 57, 7, "pickup fast start");
+        point(segments.get(0).endPose(), splitX, 7, "pickup fast end");
+        point(segments.get(1).get(0), splitX, 7, "pickup slow start");
+        point(segments.get(1).endPose(), 10, 7, "pickup slow end");
+        point(paths.driveToPickup1.endPose(), 10, 7, "pickup path still ends at the export point");
+        for (PathSegment segment : segments) {
+            for (double t : new double[]{0, .5, 1}) angle(segment.heading(t), Math.PI, "pickup holds 180 degrees");
+        }
+        check(segmentModifiers(segments.get(0)).isEmpty(), "full speed until x = " + splitX);
+        java.util.List<Modifier> slow = segmentModifiers(segments.get(1));
+        check(slow.size() == 1, "one speed cap on the last stretch into the pickup");
+        double original = Constants.foresightConfig.maxVelocityConstraint.get();
+        try {
+            slow.get(0).apply();
+            near(Constants.foresightConfig.maxVelocityConstraint.get(), ThreeTipFirst.PICKUP1_SLOW_IN_PER_S,
+                    "slow pickup speed in inches/second");
+        } finally {
+            slow.get(0).revert();
+        }
+        check(Double.compare(Constants.foresightConfig.maxVelocityConstraint.get(), original) == 0,
+                "speed cap restores after the pickup");
+        line(paths.pickup1Slow, splitX, 7, 10, 7, "slow pickup line");
+        check(paths.backToShoot.modifiers.isEmpty(), "return drive is full speed");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.List<Modifier> segmentModifiers(PathSegment segment) {
+        try {
+            java.lang.reflect.Method m = PathSegment.class.getDeclaredMethod("modifiers");
+            m.setAccessible(true);
+            return (java.util.List<Modifier>) m.invoke(segment);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("cannot read segment speed limits", e);
+        }
     }
 
     private static void line(Path path, double x0, double y0, double x1, double y1, String name) {
