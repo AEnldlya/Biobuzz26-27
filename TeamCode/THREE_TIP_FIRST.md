@@ -34,11 +34,14 @@ straight back to shoot. At the flower it holds that position for the 4-second wa
 Shots use normal follower completion. No time-based skipping.
 
 The dropdown is raised during INIT. It sweeps from its last command (for example, DOWN if the previous
-run was cut off at the flower) up to 0.0 over 0.8 s, because an instant full-travel jump can
+run was cut off at the flower) up to 0.83 over 0.8 s, because an instant full-travel jump can
 stall the Axon partway. It lowers the moment shot 2 ends, for the flower.
 
 Shooter, turret, dropdown sweep and powers match Two Tip Red Auto. These are the shooter regression,
-alliance target selection, intake -0.66, transfer +1.0, and a dropdown sweep from 0.0 to 0.83 in 0.8 s.
+alliance target selection, intake -0.66, transfer +1.0, and a dropdown sweep of 0.8 s.
+The dropdown positions are reversed from the other OpModes. On the robot, **0.83 is UP and
+0.0 is DOWN**. On 2026-12-15, commanding 0.0 → 0.83 for the flower raised it. The other OpModes still
+label 0.0 as UP, which was an assumption that was never checked.
 At 29 seconds the turret centers, the shooter stops and intake/transfer turn off.
 The auto stops itself after the final shot.
 

@@ -28,8 +28,10 @@ public class ThreeTipFirst extends OpMode {
     static boolean mustCenter(double elapsedS) { return elapsedS >= 29.0; }
     static final double INTAKE_POWER = -0.66;
     static final double TRANSFER_POWER = 1.0;
-    static final double DROPDOWN_UP = 0.0;
-    static final double DROPDOWN_DOWN = 0.83;
+    // On the robot 0.83 is physically UP and 0.0 is DOWN (2026-12-15: commanding 0.0 -> 0.83 for
+    // the flower raised it). Other OpModes still label 0.0 as UP; that was never checked.
+    static final double DROPDOWN_UP = 0.83;
+    static final double DROPDOWN_DOWN = 0.0;
     static final double DROPDOWN_TRAVEL_S = 0.8;
     static final double PICKUP_TOLERANCE_IN = 1.5;
 
@@ -102,7 +104,9 @@ public class ThreeTipFirst extends OpMode {
     /** Sweep start: the last commanded position, clamped to the dropdown's travel; else UP. */
     static double dropdownStart(double lastCommand) {
         if (!Double.isFinite(lastCommand)) return DROPDOWN_UP;
-        return Math.max(DROPDOWN_UP, Math.min(DROPDOWN_DOWN, lastCommand));
+        double low = Math.min(DROPDOWN_UP, DROPDOWN_DOWN);
+        double high = Math.max(DROPDOWN_UP, DROPDOWN_DOWN);
+        return Math.max(low, Math.min(high, lastCommand));
     }
 
     @Override
