@@ -127,7 +127,7 @@ public final class ThreeTipFirstTest {
     private static void verifyPaths() {
         ThreeTipFirst.Paths paths = new ThreeTipFirst.Paths();
         verifySlowPickup(paths);
-        line(paths.backToShoot, 9, 7, 57, 7, "BackToShoot");
+        line(paths.backToShoot, 8, 7, 57, 7, "BackToShoot");
         // Quadratic midpoints: 0.25 * P0 + 0.5 * control + 0.25 * P2.
         curve(paths.driveToFlower, 57, 7, 41.75, 38.25, 10, 48, "line3");
         curve(paths.backToShoot3, 10, 48, 45.25, 41.5, 57, 20, "backTooShoot");
@@ -138,7 +138,7 @@ public final class ThreeTipFirstTest {
         near(paths.backToShoot3.endPose().y(), ThreeTipFirst.SHOT3.y(), "shot 3 Y");
     }
 
-    /** DriveToShoot: (57, 7) -> (9, 7) at the wall, 48 in from the start; only the end is speed-capped. */
+    /** DriveToShoot: (57, 7) -> (8, 7) at the wall, 49 in from the start; only the end is speed-capped. */
     private static void verifySlowPickup(ThreeTipFirst.Paths paths) {
         double splitX = ThreeTipFirst.PICKUP1_SLOW_FROM_X;
         java.util.List<PathSegment> segments = paths.driveToPickup1.getSegments();
@@ -146,9 +146,9 @@ public final class ThreeTipFirstTest {
         point(segments.get(0).get(0), 57, 7, "pickup fast start");
         point(segments.get(0).endPose(), splitX, 7, "pickup fast end");
         point(segments.get(1).get(0), splitX, 7, "pickup slow start");
-        point(segments.get(1).endPose(), 9, 7, "pickup slow end");
-        point(paths.driveToPickup1.endPose(), 9, 7, "pickup path ends at the wall");
-        near(ThreeTipFirst.START.x() - ThreeTipFirst.PICKUP1.x(), 48, "pickup is 48 in forward from the start");
+        point(segments.get(1).endPose(), 8, 7, "pickup slow end");
+        point(paths.driveToPickup1.endPose(), 8, 7, "pickup path ends at the wall");
+        near(ThreeTipFirst.START.x() - ThreeTipFirst.PICKUP1.x(), 49, "pickup is 49 in forward from the start");
         near(paths.driveToPickup1.endPose().x(), ThreeTipFirst.PICKUP1.x(), "arrival box centered on the path end");
         for (PathSegment segment : segments) {
             for (double t : new double[]{0, .5, 1}) angle(segment.heading(t), Math.PI, "pickup holds 180 degrees");
@@ -166,7 +166,7 @@ public final class ThreeTipFirstTest {
         }
         check(Double.compare(Constants.foresightConfig.maxVelocityConstraint.get(), original) == 0,
                 "speed cap restores after the pickup");
-        line(paths.pickup1Slow, splitX, 7, 9, 7, "slow pickup line");
+        line(paths.pickup1Slow, splitX, 7, 8, 7, "slow pickup line");
         check(paths.backToShoot.modifiers.isEmpty(), "return drive is full speed");
     }
 

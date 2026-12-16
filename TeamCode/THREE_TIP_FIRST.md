@@ -8,8 +8,8 @@ It preselects **Red Scrimage TeleOp**.
 | --- | --- | ---: | --- | --- | --- |
 | INIT | Start `(57, 7)` | — | Off | Off | Sweeps up |
 | Preload shot | Start `(57, 7)` | 3 s (added) | On at 2 s | On at 2.5 s | Up |
-| Drive to pickup 1 | `DriveToShoot`: line to `(9, 7)` at the wall (export: `(10, 7)`), max 10 in/s from x = 35 | None (export: 1 s) | On | Off | Up |
-| Return to shot 2 | `BackToShoot`: line from `(9, 7)` to `(57, 7)` | None | Off | Off | Up |
+| Drive to pickup 1 | `DriveToShoot`: line to `(8, 7)` at the wall (export: `(10, 7)`), max 10 in/s from x = 35 | None (export: 1 s) | On | Off | Up |
+| Return to shot 2 | `BackToShoot`: line from `(8, 7)` to `(57, 7)` | None | Off | Off | Up |
 | Shot 2 | `(57, 7)` | Hold 8 s, then shoot 3 s | On after 8 s | On after 9 s | Up |
 | Drive to flower | `line3`: quadratic, control `(50, 49)`, to `(10, 48)` | None | On | Off | Lowers |
 | Flower pickup | `(10, 48)` | 4 s | On | Off | Down |
@@ -27,12 +27,12 @@ Estimated timeline: reach shot 2 at about 8 s, leave at about 19 s, reach the fl
 and leave it at about 26 s. The robot is back at the final shot around 29 s, so the final shot is
 likely cut off by the 29-second stop.
 
-The first pickup drives all the way to the red wall: its path ends at `(9, 7)` and its arrival box is
-centered there (`PICKUP1_X`). That is 48 in forward from the start, so the Red Auto Pose Finder's
-"NOW from start" x reads about 48 there. The flower path still ends at x = 10, with its arrival box
+The first pickup drives all the way to the red wall: its path ends at `(8, 7)` and its arrival box is
+centered there (`PICKUP1_X`). That is 49 in forward from the start (x = 9 still stopped short), so the Red Auto Pose Finder's
+"NOW from start" x reads about 49 there. The flower path still ends at x = 10, with its arrival box
 centered short of that at `(15, 48)`. A pickup counts as reached when a fresh pose is
 within **±1.5 inches in X and Y** of that point. The first pickup therefore counts as reached from
-x = 10.5 (46.5 in from the start). At the first pickup the robot then turns
+x = 9.5 (47.5 in from the start). At the first pickup the robot then turns
 straight back to shoot. At the flower it holds that position for the 4-second wait.
 Shots use normal follower completion. No time-based skipping.
 

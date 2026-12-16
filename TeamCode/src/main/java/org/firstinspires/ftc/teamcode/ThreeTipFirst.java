@@ -18,7 +18,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
  * Three Tip First (red): Turtle Tracer paths in FIELD coordinates.
- * Preload shot at the start, first pickup to (9, 7) at the red wall (slow from x = 35) with no wait,
+ * Preload shot at the start, first pickup to (8, 7) at the red wall (slow from x = 35) with no wait,
  * back to (57, 7): hold 8 s, then shoot 2. Flower pickup toward (10, 48), back to (57, 20) for the final shot.
  * Shooter, turret, intake/transfer and dropdown work the same way as Two Tip Red Auto.
  */
@@ -35,9 +35,9 @@ public class ThreeTipFirst extends OpMode {
     static final double DROPDOWN_TRAVEL_S = 0.8;
     static final double PICKUP_TOLERANCE_IN = 1.5;
 
-    // First pickup drives to the red wall: 48 in forward from the start (the Pose Finder's
-    // "NOW from start" x = 48), which is field x = 57 - 48 = 9.
-    static final double PICKUP1_X = 9.0;
+    // First pickup drives to the red wall: 49 in forward from the start (the Pose Finder's
+    // "NOW from start" x = 49), which is field x = 57 - 49 = 8. At 9 it still stopped short.
+    static final double PICKUP1_X = 8.0;
 
     private static final PoseFactory P = PoseFactory.degrees();
     static final Pose START = P.of(57.000, 7.000, -180.000);
