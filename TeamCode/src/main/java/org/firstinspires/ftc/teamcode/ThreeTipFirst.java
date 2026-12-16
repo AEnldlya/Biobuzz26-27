@@ -28,10 +28,10 @@ public class ThreeTipFirst extends OpMode {
     static boolean mustCenter(double elapsedS) { return elapsedS >= 29.0; }
     static final double INTAKE_POWER = -0.66;
     static final double TRANSFER_POWER = 1.0;
-    // On the robot 0.83 is physically UP and 0.0 is DOWN (2026-12-15: commanding 0.0 -> 0.83 for
-    // the flower raised it). Other OpModes still label 0.0 as UP; that was never checked.
-    static final double DROPDOWN_UP = 0.83;
-    static final double DROPDOWN_DOWN = 0.0;
+    // Confirmed on the robot 2026-12-15: 0.0 is UP, 0.83 is DOWN (same as TeleOp: LB up, RB down).
+    // A build with these swapped started DOWN at INIT and went UP before the flower.
+    static final double DROPDOWN_UP = 0.0;
+    static final double DROPDOWN_DOWN = 0.83;
     static final double DROPDOWN_TRAVEL_S = 0.8;
     static final double PICKUP_TOLERANCE_IN = 1.5;
 

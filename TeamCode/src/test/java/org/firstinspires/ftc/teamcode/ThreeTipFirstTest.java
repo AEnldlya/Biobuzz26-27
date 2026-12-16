@@ -96,15 +96,15 @@ public final class ThreeTipFirstTest {
         expect(s, DRIVE_SHOT2, false, false, false, true);
         near(s.elapsedS(), 0, "return drive starts the moment the pickup is reached");
         // The dropdown sweep at INIT starts from the last command, clamped to its travel.
-        // On the robot 0.83 is physically UP and 0.0 is DOWN.
-        near(ThreeTipFirst.DROPDOWN_UP, 0.83, "UP is 0.83");
-        near(ThreeTipFirst.DROPDOWN_DOWN, 0.0, "DOWN is 0.0");
-        near(ThreeTipFirst.dropdownStart(0.0), 0.0, "left DOWN: sweep up from DOWN");
+        // Confirmed on the robot: 0.0 is UP, 0.83 is DOWN.
+        near(ThreeTipFirst.DROPDOWN_UP, 0.0, "UP is 0.0");
+        near(ThreeTipFirst.DROPDOWN_DOWN, 0.83, "DOWN is 0.83");
+        near(ThreeTipFirst.dropdownStart(0.83), 0.83, "left DOWN: sweep up from DOWN");
         near(ThreeTipFirst.dropdownStart(0.4), 0.4, "partway: sweep up from there");
-        near(ThreeTipFirst.dropdownStart(0.83), 0.83, "already UP stays UP");
-        near(ThreeTipFirst.dropdownStart(1.0), 0.83, "beyond UP clamps to UP");
-        near(ThreeTipFirst.dropdownStart(-0.2), 0.0, "below DOWN clamps to DOWN");
-        near(ThreeTipFirst.dropdownStart(Double.NaN), 0.83, "unknown: command UP");
+        near(ThreeTipFirst.dropdownStart(0.0), 0.0, "already UP stays UP");
+        near(ThreeTipFirst.dropdownStart(1.0), 0.83, "beyond DOWN clamps to DOWN");
+        near(ThreeTipFirst.dropdownStart(-0.2), 0.0, "beyond UP clamps to UP");
+        near(ThreeTipFirst.dropdownStart(Double.NaN), 0.0, "unknown: command UP");
     }
 
     private static void verifyPickupTolerance(ThreeTipFirstSequence.Stage stage, Pose target) {
