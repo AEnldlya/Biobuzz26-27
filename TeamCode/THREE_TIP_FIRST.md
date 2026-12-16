@@ -10,18 +10,21 @@ It preselects **Red Scrimage TeleOp**.
 | Drive to pickup 1 | `DriveToShoot`: line to `(10, 7)` | None | On | Off | Up |
 | Pickup 1 | `(10, 7)` | 1 s | On | Off | Up |
 | Return to shot 2 | `BackToShoot`: line to `(57, 7)` | None | Off | Off | Up |
-| Shot 2 | `(57, 7)` | 5 s | On | On after 1 s | Up |
+| Shot 2 | `(57, 7)` | 15 s (export: 5 s) | On | On after 1 s | Up |
 | Drive to flower | `line3`: quadratic, control `(50, 49)`, to `(10, 48)` | None | On | Off | Lowers |
 | Flower pickup | `(10, 48)` | 4 s | On | Off | Down |
 | Return to final shot | `backTooShoot`: quadratic, control `(57, 49)`, to `(57, 20)` | None | Off | Off | Down |
 | Final shot | `(57, 20)` | 3 s (added) | On | On after 1 s | Raises |
 
 The export drives off at once and stops when it reaches the final shot. The preload shot
-(Two Tip Red's 3-second timing) and the 3-second final shot are added. The other waits come from the export.
-Stationary waits total 16 seconds.
+(Two Tip Red's 3-second timing) and the 3-second final shot are added. Shot 2's wait was
+raised from the export's 5 s to 15 s on request. The other waits come from the export.
+Stationary waits total 26 seconds. The robot reaches shot 2 at about 8 s and leaves at
+about 23 s, so the flower pickup and final shot run into the 29-second cutoff.
 
-Both pickups (`(10, 7)` and the flower `(10, 48)`) count as reached when a fresh pose is
-within **±1.5 inches in X and Y**. The follower stops, holds that position, and the full
+The pickup paths still end at x = 10, but the arrival boxes are centered at x = 16:
+`(16, 7)` and the flower `(16, 48)`. A pickup counts as reached when a fresh pose is
+within **±1.5 inches in X and Y** of that point. The follower stops, holds that position, and the full
 pickup wait runs. Shots use normal follower completion. No time-based skipping.
 
 Shooter, turret, dropdown sweep and powers match Two Tip Red Auto. These are the shooter regression,

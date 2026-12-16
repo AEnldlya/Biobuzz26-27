@@ -16,9 +16,10 @@ final class ThreeTipFirstSequence {
     static final double FIRST_INTAKE_BEFORE_TRANSFER_S = 0.5;
     // Shots 2 and 3: intake first, then transfer feeds the shooter.
     static final double INTAKE_BEFORE_TRANSFER_S = 1.0;
-    // Waits from the Turtle Tracer export.
+    // Waits from the Turtle Tracer export, except shot 2 (export 5 s, raised to 15 s on request;
+    // the flower pickup and final shot then run into the 29-second cutoff).
     static final double PICKUP1_WAIT_S = 1.0;
-    static final double SHOT2_WAIT_S = 5.0;
+    static final double SHOT2_WAIT_S = 15.0;
     static final double FLOWER_WAIT_S = 4.0;
     // Final shot at the end of backTooShoot (the export stops on arrival).
     static final double SHOT3_WAIT_S = 3.0;

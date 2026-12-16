@@ -47,36 +47,37 @@ public final class ThreeTipFirstTest {
         expect(s, DRIVE_SHOT2, false, false, false, true);
         s.update(7, false);
         expect(s, DRIVE_SHOT2, false, false, false, true);
-        // Shot 2: 5 s, transfer after 1 s.
+        // Shot 2: 15 s, transfer after 1 s.
         s.update(8, true);
         expect(s, SHOT2, true, false, false, true);
         s.update(8.999, true);
         expect(s, SHOT2, true, false, false, true);
         s.update(9, true);
         expect(s, SHOT2, true, true, false, true);
-        s.update(13, true);
+        s.update(23, true);
         expect(s, SHOT2, true, true, false, true);
         // Flower: dropdown down from departure, 4 s with the intake on.
-        s.update(13.001, true);
+        // (Virtual clock: on the robot, the 29-second cutoff stops mechanisms before this ends.)
+        s.update(23.001, true);
         expect(s, DRIVE_FLOWER, true, false, true, true);
-        s.update(15, false);
+        s.update(25, false);
         expect(s, DRIVE_FLOWER, true, false, true, true);
-        s.update(16, true);
+        s.update(26, true);
         expect(s, FLOWER, true, false, true, true);
-        s.update(20, true);
+        s.update(30, true);
         expect(s, FLOWER, true, false, true, true);
-        s.update(20.001, false);
+        s.update(30.001, false);
         expect(s, DRIVE_SHOT3, false, false, true, true);
         // Final shot: dropdown raises, 3 s, transfer after 1 s, then done.
-        s.update(22, true);
+        s.update(32, true);
         expect(s, SHOT3, true, false, false, true);
-        s.update(23, true);
+        s.update(33, true);
         expect(s, SHOT3, true, true, false, true);
-        s.update(25, true);
+        s.update(35, true);
         expect(s, SHOT3, true, true, false, true);
-        s.update(25.001, true);
+        s.update(35.001, true);
         expect(s, DONE, false, false, false, false);
-        s.update(40, true);
+        s.update(50, true);
         expect(s, DONE, false, false, false, false);
     }
 
