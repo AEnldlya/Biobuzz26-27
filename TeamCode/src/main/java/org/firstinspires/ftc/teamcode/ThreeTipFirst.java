@@ -18,7 +18,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
  * Three Tip First (red): Turtle Tracer paths in FIELD coordinates.
- * Preload shot at the start, first pickup to (8, 7) at the red wall (slow from x = 35) with no wait,
+ * Preload shot at the start, first pickup to (8, 7) at the red wall (20 in/s from x = 25) with no wait,
  * back to (57, 7): hold 8 s, then shoot 2. Flower pickup toward (10, 48), back to (57, 20) for the final shot.
  * Shooter, turret, intake/transfer and dropdown work the same way as Two Tip Red Auto.
  */
@@ -242,10 +242,11 @@ public class ThreeTipFirst extends OpMode {
         }
     }
 
-    // First pickup: full speed to x = 35, then this slow cap the rest of the way into the balls.
-    // From full speed it takes ~8-11 in to brake down, so it is slow by about x = 25.
-    static final double PICKUP1_SLOW_FROM_X = 35.0;
-    static final double PICKUP1_SLOW_IN_PER_S = 10.0;
+    // First pickup: full speed to x = 25, then this cap the rest of the way into the balls.
+    // From full speed it takes ~9 in to brake to 20 in/s, so it is capped by about x = 16.
+    // Was 10 in/s from x = 35: too slow, the final shot ran out of time.
+    static final double PICKUP1_SLOW_FROM_X = 25.0;
+    static final double PICKUP1_SLOW_IN_PER_S = 20.0;
 
     /** The Turtle Tracer export ("ThreeTipRight"). Export names in comments. */
     static final class Paths {
